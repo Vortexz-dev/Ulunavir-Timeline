@@ -1972,6 +1972,10 @@ function loadExt(){
 function initExt(X){
   if (!X) return null;
   const W = X.W; EXT.W = W; const span = W.hmax - W.hmin;
+  // t184: ext_bld.bin stores model indices of the bake-time models.json; remap by name if models were repacked since
+  if (W.mnames && X.bld){ const cur = MNAMES(), idx = {}; cur.forEach((n, i) => idx[n] = i); const map = W.mnames.map((n) => idx[n] != null ? idx[n] : 255);
+    if (map.some((v, i) => v !== i)){ const u = new Uint8Array(X.bld); for (let o = 0; o < u.length; o += 16) u[o] = map[u[o]] != null ? map[u[o]] : 255; const ok = []; const dv = new Uint8Array(X.bld);
+      for (let o = 0; o < dv.length; o += 16) if (dv[o] !== 255) ok.push(dv.slice(o, o + 16)); const nb = new Uint8Array(ok.length * 16); ok.forEach((r, i) => nb.set(r, i * 16)); X.bld = nb.buffer; } }
   W.conts.forEach((c, i) => {
     const hBm = X.ims[i * 3], cBm = X.ims[i * 3 + 1], vBm = X.ims[i * 3 + 2];
     const hp = pixels(hBm), n = c.W * c.H, Y = new Float32Array(n), Bi = new Uint8Array(n);
@@ -2300,7 +2304,9 @@ function buildMoons(){
         void main(){ float nd = max(dot(normalize(vN), sun), 0.0); float t = fbm(vO * 5.0 + time * .01) * .7 + smoothstep(.6, .72, n3(vO * 9.0)) * .35;
           vec3 c = mix(c1, c2, clamp(t, 0.0, 1.0));
           c *= nd * 1.05 + .18 + emit * (.55 + nightK * 1.2);   // self-lit at night so Algurd reads as red moon
-          gl_FragColor = vec4(c, 1.0); #include <colorspace_fragment> }`});
+          gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
+        }`});
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 24), m); mesh.frustumCulled = false; mesh.renderOrder = -2; scene.add(mesh); return mesh;
   };
   DNC.algurd = mk(1, [.62, .1, .05], [.95, .4, .18], 1.0);
