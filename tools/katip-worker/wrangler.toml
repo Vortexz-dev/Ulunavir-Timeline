@@ -1,0 +1,16 @@
+name = "katip-pirdeviz"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+account_id = "4f16990af471575ab66412e74286ff77"
+workers_dev = true
+
+[vars]
+SITE = "https://vortexz-dev.github.io/Ulunavir-Timeline"
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "3eab1605b65d4b8b8f6ad0b3dd2b8600"
+
+[[kv_namespaces]]
+binding = "PINS"
+id = "7ad8b69460144fcf9345c94a1499cd8a"

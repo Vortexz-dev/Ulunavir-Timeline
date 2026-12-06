@@ -1,0 +1,10 @@
+{
+ "_doc": "map position overrides baked from the worker /pins (pins_bake.py); applied by map_places.py",
+ "v": 1791737206911,
+ "o": {
+  "pin:1": [
+   2350,
+   4281
+  ]
+ }
+}

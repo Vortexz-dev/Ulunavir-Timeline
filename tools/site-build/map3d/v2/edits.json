@@ -1,0 +1,86 @@
+{
+  "_doc": "t141 v2 coğrafya düzenlemeleri (km). volcano: Deathwing'in İni (kırmızı ada). balahnur: megakent elipsi (x,z merkez, a/b yarı eksen, rot radyan). valdoran: nehir hattı (km), valdoran_w genişlik km. strombah_mtn: Strömbah dağı (şehir dağın içinde; kapı güney yüzünde).",
+  "volcano": {
+    "x": 752.0,
+    "z": 54.5,
+    "island_r": 8.0,
+    "r": 8.6,
+    "h": 2.3,
+    "crater": 1.4,
+    "crater_d": 0.55
+  },
+  "balahnur": {
+    "x": 264.4,
+    "z": 290.0,
+    "a": 41.0,
+    "b": 26.0,
+    "rot": -0.646
+  },
+  "valdoran": [
+    [
+      229.5,
+      315.25
+    ],
+    [
+      240.25,
+      308.12
+    ],
+    [
+      247.38,
+      303.75
+    ],
+    [
+      261.5,
+      301.0
+    ],
+    [
+      270.38,
+      296.62
+    ],
+    [
+      273.12,
+      285.88
+    ],
+    [
+      279.38,
+      278.88
+    ],
+    [
+      293.5,
+      268.12
+    ],
+    [
+      306.0,
+      260.12
+    ],
+    [
+      318.38,
+      258.38
+    ],
+    [
+      327.25,
+      254.88
+    ],
+    [
+      332.62,
+      246.88
+    ],
+    [
+      338.0,
+      242.38
+    ]
+  ],
+  "valdoran_w": 1.6,
+  "peak_boost": [],
+  "sun": [
+    -0.78,
+    0.52,
+    0.2
+  ],
+  "strombah_mtn": {
+    "x": 705.0,
+    "z": 189.0,
+    "r": 14.0,
+    "h": 2.6
+  }
+}

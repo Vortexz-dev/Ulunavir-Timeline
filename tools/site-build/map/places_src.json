@@ -1,0 +1,684 @@
+{
+ "_doc": "Harita yer kaynakları (t121). Adlar ve konumlar YALNIZCA Phoenix'in yazılı haritasından (Horaghfus_With_Captions.jpg, 5112x4920, taban haritayla birebir hizalı) alındı. lx/ly = etiket merkezi (yazının durduğu yer), x/y = yerin noktası (yol ağı, pinler). rank: capital|city|town|landmark|district|region|sea. tag = bilgi kartı anahtarı (tag_info.json). match = timeline olaylarındaki yer adları -> bu yer ([ad, tahmini_mi]). note = etiket kartı olmayan yerler için arşivden alınmış kısa bilgi (tahminler 'tahmin ediliyor' ile işaretli). map_places.py bunu assets/map/places.json'a dönüştürür.",
+ "places": [
+  {
+   "id": "balahnur",
+   "name": "Balahnur",
+   "rank": "capital",
+   "lx": 1080,
+   "ly": 1000,
+   "x": 1040,
+   "y": 960,
+   "tag": "Balahnur",
+   "match": [
+    [
+     "Balahnur",
+     0
+    ],
+    [
+     "Pox Sanctum",
+     1
+    ],
+    [
+     "Happy Faces Hanı",
+     1
+    ],
+    [
+     "Beaver Street",
+     1
+    ],
+    [
+     "Saint Antonio kilisesi",
+     1
+    ],
+    [
+     "İmparatorluk sarayı",
+     1
+    ],
+    [
+     "Balahnur kanalizasyonları",
+     1
+    ],
+    [
+     "Herkenoff binası",
+     1
+    ],
+    [
+     "Kobold başkenti",
+     1
+    ],
+    [
+     "Ark Armatech",
+     1
+    ],
+    [
+     "Bitliayak Hanı",
+     1
+    ],
+    [
+     "Balıkçı köyü",
+     1
+    ]
+   ],
+   "links": [
+    "Vahidan Kilisesi",
+    "Ark Armatech",
+    "Pox Sanctum",
+    "İmparatorluk sarayı"
+   ]
+  },
+  {
+   "id": "balahnur-kuzey",
+   "name": "Balahnur Kuzey Sanayi Bölgesi",
+   "rank": "district",
+   "lx": 1009,
+   "ly": 786,
+   "x": 1010,
+   "y": 800,
+   "links": [
+    "Balahnur",
+    "Ark Armatech",
+    "Aldric Vorn Arkwright",
+    "Arkwright evi"
+   ],
+   "tag": "Balahnur Kuzey Sanayi Bölgesi"
+  },
+  {
+   "id": "balahnur-liman",
+   "name": "Balahnur Liman Bölgesi",
+   "rank": "district",
+   "lx": 760,
+   "ly": 1064,
+   "x": 770,
+   "y": 1060,
+   "tag": "Balahnur limanı",
+   "match": [
+    [
+     "Balahnur limanı",
+     0
+    ]
+   ],
+   "links": [
+    "Balahnur",
+    "Aetherion Magnus",
+    "Man o' War gemisi"
+   ]
+  },
+  {
+   "id": "halldor",
+   "name": "Halldor",
+   "rank": "city",
+   "lx": 945,
+   "ly": 493,
+   "x": 950,
+   "y": 480,
+   "tag": "Halldor krallığı",
+   "match": [
+    [
+     "Halldor krallığı",
+     0
+    ]
+   ]
+  },
+  {
+   "id": "narnia",
+   "name": "Narnia",
+   "rank": "city",
+   "lx": 1771,
+   "ly": 455,
+   "x": 1770,
+   "y": 375,
+   "tag": "Narnia",
+   "match": [
+    [
+     "Narnia",
+     0
+    ],
+    [
+     "Nasihir Akademisi",
+     1
+    ],
+    [
+     "Sırat Köprüsü",
+     1
+    ]
+   ],
+   "links": [
+    "Nasihir Akademisi",
+    "Sırat Köprüsü"
+   ]
+  },
+  {
+   "id": "karasirt",
+   "name": "Karasırt Kuleleri",
+   "rank": "town",
+   "lx": 1936,
+   "ly": 800,
+   "x": 1936,
+   "y": 790,
+   "tag": "Karasırt",
+   "match": [
+    [
+     "Karasırt",
+     0
+    ]
+   ],
+   "links": [
+    "Tor'araf",
+    "Yemin"
+   ],
+   "note": [
+    "Profesör Regan’ın bir mektubunda, Karduwh ormanlarından kuzeye, Karasırt kulelerinin bulunduğu dağlara uzanan bir yol tarif edilir."
+   ]
+  },
+  {
+   "id": "deathwing",
+   "name": "Deathwing’in İni",
+   "rank": "landmark",
+   "lx": 2235,
+   "ly": 522,
+   "x": 2233,
+   "y": 450,
+   "links": [
+    "Deathwing"
+   ],
+   "tag": "Deathwing’in İni"
+  },
+  {
+   "id": "strombah",
+   "name": "Strömbah",
+   "rank": "city",
+   "lx": 2260,
+   "ly": 980,
+   "x": 2280,
+   "y": 925,
+   "tag": "Strömbah dağı",
+   "match": [
+    [
+     "Strömbah dağı",
+     0
+    ],
+    [
+     "Cüce dağları",
+     1
+    ],
+    [
+     "Cüce madenleri",
+     1
+    ]
+   ],
+   "links": [
+    "Dempur madeni",
+    "Cüce dağları"
+   ]
+  },
+  {
+   "id": "dempur",
+   "name": "Dempur",
+   "rank": "town",
+   "lx": 2590,
+   "ly": 941,
+   "x": 2540,
+   "y": 905,
+   "tag": "Dempur madeni",
+   "match": [
+    [
+     "Dempur madeni",
+     0
+    ]
+   ],
+   "links": [
+    "Strömbah dağı"
+   ]
+  },
+  {
+   "id": "mital-alari",
+   "name": "Mital Alari",
+   "rank": "city",
+   "lx": 3602,
+   "ly": 1108,
+   "x": 3630,
+   "y": 1080,
+   "tag": "Mital Alari",
+   "match": [
+    [
+     "Mital Alari",
+     0
+    ],
+    [
+     "Nyxara'nın ini",
+     1
+    ]
+   ],
+   "links": [
+    "Elf kıtası",
+    "Nyxara'nın ini"
+   ]
+  },
+  {
+   "id": "boraldmirin-k",
+   "name": "Boraldmirin Surları",
+   "rank": "landmark",
+   "lx": 4300,
+   "ly": 830,
+   "x": 4300,
+   "y": 800,
+   "links": [
+    "Boraldmir",
+    "Elf kıtası"
+   ],
+   "tag": "Boraldmirin Surları"
+  },
+  {
+   "id": "boraldmirin-g",
+   "name": "Boraldmirin Surları",
+   "rank": "landmark",
+   "lx": 4300,
+   "ly": 1830,
+   "x": 4280,
+   "y": 1800,
+   "links": [
+    "Boraldmir",
+    "Elf kıtası"
+   ],
+   "tag": "Boraldmirin Surları"
+  },
+  {
+   "id": "karduwh",
+   "name": "Karduwh Ormanları",
+   "rank": "region",
+   "lx": 1440,
+   "ly": 1300,
+   "x": 1440,
+   "y": 1300,
+   "links": [
+    "Karasırt"
+   ],
+   "tag": "Karduwh Ormanları"
+  },
+  {
+   "id": "gimbatul",
+   "name": "Gimbatul",
+   "rank": "city",
+   "lx": 1663,
+   "ly": 1400,
+   "x": 1650,
+   "y": 1395,
+   "tag": "Gimbatul",
+   "match": [
+    [
+     "Gimbatul",
+     0
+    ],
+    [
+     "Gimbatul'un kuzeyindeki dağlar",
+     1
+    ]
+   ],
+   "links": [
+    "Gimbatullu Elfler"
+   ]
+  },
+  {
+   "id": "dev-banyosu",
+   "name": "Dev Banyosu Denizi",
+   "rank": "sea",
+   "lx": 3124,
+   "ly": 1620,
+   "x": 3124,
+   "y": 1620,
+   "tag": "Dev banyosu denizi",
+   "match": [
+    [
+     "Dev banyosu denizi",
+     0
+    ],
+    [
+     "Ateşten portal",
+     1
+    ]
+   ],
+   "links": [
+    "Ateşten portal",
+    "Kükreyen Dağlar"
+   ]
+  },
+  {
+   "id": "blavinken",
+   "name": "Blavinken",
+   "rank": "city",
+   "lx": 690,
+   "ly": 1634,
+   "x": 680,
+   "y": 1460,
+   "tag": "Blavinken",
+   "match": [
+    [
+     "Blavinken",
+     0
+    ],
+    [
+     "River'ın ailesinin evi",
+     1
+    ]
+   ],
+   "links": [
+    "River'ın ailesinin evi",
+    "Suskun Diyar"
+   ]
+  },
+  {
+   "id": "arrowhul",
+   "name": "Arowhul",
+   "rank": "city",
+   "lx": 1410,
+   "ly": 1732,
+   "x": 1400,
+   "y": 1860,
+   "tag": "Arowhul",
+   "match": [
+    [
+     "Arowhul",
+     0
+    ],
+    [
+     "Arowhul şelalesi",
+     1
+    ]
+   ],
+   "links": [
+    "Arowhul şelalesi",
+    "Revalor Olawarin",
+    "Arowhul Elfleri"
+   ]
+  },
+  {
+   "id": "singulken",
+   "name": "Singulken",
+   "rank": "city",
+   "lx": 2102,
+   "ly": 1640,
+   "x": 2090,
+   "y": 1560,
+   "tag": "Singulken",
+   "match": [
+    [
+     "Singulken",
+     0
+    ],
+    [
+     "Hobbit krallıkları",
+     1
+    ]
+   ],
+   "links": [
+    "Hobbit krallıkları",
+    "Boraldmir"
+   ]
+  },
+  {
+   "id": "isik-elfi",
+   "name": "Işık Elfi Uçan Adaları",
+   "rank": "region",
+   "lx": 2597,
+   "ly": 1953,
+   "x": 2640,
+   "y": 1660,
+   "tag": "Işık Elfleri",
+   "note": [
+    "Işık Elflerine ait uçan adalar. Arşivde adaların kendisiyle ilgili ayrıntılı bir kayıt yok."
+   ]
+  },
+  {
+   "id": "ivar",
+   "name": "Ivar’ın Adaları",
+   "rank": "region",
+   "lx": 1943,
+   "ly": 2914,
+   "x": 1943,
+   "y": 2914,
+   "match": [
+    [
+     "Okyanus kıyıları",
+     1
+    ]
+   ],
+   "links": [
+    "Ivar Mannavegr"
+   ],
+   "tag": "Ivar’ın Adaları"
+  },
+  {
+   "id": "guney",
+   "name": "Güney Toprakları",
+   "rank": "region",
+   "lx": 2179,
+   "ly": 4013,
+   "x": 2270,
+   "y": 4300,
+   "tag": "Güney Toprakları",
+   "match": [
+    [
+     "Güney Toprakları",
+     0
+    ],
+    [
+     "Güney kıtası",
+     0
+    ],
+    [
+     "Antik kule",
+     1
+    ],
+    [
+     "Nehir",
+     1
+    ]
+   ],
+   "links": [
+    "Kâtip Pirdevis",
+    "An'kabar Jihkari",
+    "Aetherion Magnus"
+   ]
+  },
+  {
+   "id": "gaytul-hak",
+   "name": "Gayt’ül Hak",
+   "rank": "landmark",
+   "lx": 2726,
+   "ly": 3947,
+   "x": 2726,
+   "y": 3947,
+   "links": [
+    "Güney Toprakları"
+   ],
+   "photo_caps": [
+    "Gayt'ül Hak",
+    "Gayt'ül Hak girişi",
+    "Gayt'ül Hak su kapısı"
+   ],
+   "tag": "Gayt’ül Hak"
+  },
+  {
+   "id": "kem-afaki",
+   "name": "Kem Afaki",
+   "rank": "town",
+   "lx": 1598,
+   "ly": 4140,
+   "x": 1598,
+   "y": 4150,
+   "links": [
+    "Güney Toprakları"
+   ],
+   "photo_caps": [
+    "Kem Afaki feneri"
+   ],
+   "tag": "Kem Afaki"
+  },
+  {
+   "id": "ak-budun",
+   "name": "Ak Budun",
+   "rank": "town",
+   "lx": 1689,
+   "ly": 4383,
+   "x": 1689,
+   "y": 4383,
+   "links": [
+    "Güney Toprakları",
+    "An'kabar Jihkari",
+    "Gideon Blackwood",
+    "Ayrton Octappen"
+   ],
+   "photo_caps": [
+    "Ak Budun"
+   ],
+   "tag": "Ak Budun"
+  },
+  {
+   "id": "kara-budun",
+   "name": "Kara Budun",
+   "rank": "town",
+   "lx": 2293,
+   "ly": 4313,
+   "x": 2280,
+   "y": 4380,
+   "links": [
+    "Güney Toprakları",
+    "Gideon Blackwood",
+    "Ayrton Octappen"
+   ],
+   "photo_caps": [
+    "Kara Budun girişi",
+    "Kara Budun, buz mağarasındaki şehir",
+    "Kara Budun sokağı"
+   ],
+   "tag": "Kara Budun"
+  },
+  {
+   "id": "gok-budun",
+   "name": "Gök Budun",
+   "rank": "town",
+   "lx": 2806,
+   "ly": 4316,
+   "x": 2806,
+   "y": 4316,
+   "links": [
+    "Güney Toprakları",
+    "Ayrton Octappen"
+   ],
+   "photo_caps": [
+    "Gök Budun",
+    "Gök Budun harabeleri"
+   ],
+   "tag": "Gök Budun"
+  },
+  {
+   "id": "kizil-budun",
+   "name": "Kızıl Budun",
+   "rank": "town",
+   "lx": 2409,
+   "ly": 4458,
+   "x": 2409,
+   "y": 4458,
+   "links": [
+    "Güney Toprakları",
+    "Kâtip Pirdevis",
+    "Aldric Vorn Arkwright",
+    "Ayrton Octappen"
+   ],
+   "photo_caps": [
+    "Kızıl Budun meydan caddesi",
+    "Kızıl Budun sarayı",
+    "Kızıl Budun taht odası",
+    "Kızıl Budun sokağı"
+   ],
+   "tag": "Kızıl Budun"
+  },
+  {
+   "id": "sibbir-tiggir",
+   "name": "Sibbir ve Tiggir",
+   "rank": "town",
+   "lx": 2810,
+   "ly": 4235,
+   "x": 2810,
+   "y": 4235,
+   "links": [
+    "Güney Toprakları",
+    "Gideon Blackwood"
+   ],
+   "photo_caps": [
+    "Sibbir ve Tiggir Tapınağı",
+    "Sibbir ve Tiggir Tapınağı, iç salon"
+   ],
+   "tag": "Sibbir ve Tiggir"
+  },
+  {
+   "id": "rud-i-dirahsan",
+   "name": "Rud-i Dirahsan",
+   "rank": "town",
+   "lx": 3017,
+   "ly": 4190,
+   "x": 3017,
+   "y": 4190,
+   "links": [
+    "Güney Toprakları"
+   ],
+   "photo_caps": [
+    "Rud-i Dirahsan",
+    "Kurumuş Rud-i Dirahsan"
+   ],
+   "tag": "Rud-i Dirahsan"
+  },
+  {
+   "id": "ilgen",
+   "name": "İlgen Tapınağı",
+   "rank": "landmark",
+   "lx": 3150,
+   "ly": 4044,
+   "x": 3150,
+   "y": 4044,
+   "links": [
+    "Güney Toprakları"
+   ],
+   "photo_caps": [
+    "Tapınağın dışı",
+    "İç koridor",
+    "Kutsal oda ve heykel"
+   ],
+   "tag": "İlgen Tapınağı"
+  },
+  {
+   "id": "ulugal-tamga",
+   "name": "Ulug’al Tamga",
+   "rank": "town",
+   "lx": 2933,
+   "ly": 4543,
+   "x": 2933,
+   "y": 4543,
+   "links": [
+    "Güney Toprakları"
+   ],
+   "photo_caps": [
+    "Ulug'al Tamga"
+   ],
+   "tag": "Ulug’al Tamga"
+  },
+  {
+   "id": "elf-kitasi",
+   "name": "Elf kıtası",
+   "rank": "hidden",
+   "x": 3760,
+   "y": 1380,
+   "tag": "Elf kıtası",
+   "match": [
+    [
+     "Elf kıtası",
+     1
+    ]
+   ],
+   "note": [
+    "Haritada adı yazılı değil; pinler için kıtanın ortasına yaklaşık olarak yerleştirildi."
+   ]
+  }
+ ]
+}
