@@ -6,9 +6,9 @@ Bu dosya, **Ulunavir Timeline** sitesinin devir rehberidir. Bundan sonra gelen b
 
 - Canlı site: https://vortexz-dev.github.io/Ulunavir-Timeline/
 - Site, 2D/3D haritalar ve Kâtip Pirdevis, Grok Bot kutusuna bağlı değildir. Site **GitHub Pages** üzerinden, sohbet botu ise **Cloudflare Worker** (ücretsiz plan) üzerinden çalışır.
-- Yapım ve 3D “bake” betikleri artık bu depoda `tools/` klasöründedir. Büyük kaynak dosyalar, model paketleri ve bilgi tabanı depoda yoktur; tam yedek Google Drive’da **Ulunavir_Backup_2026-12-06** klasöründedir (boyut ve bağlantı bu dosyanın sonuna işlenecektir / gün sonunda yenilenecektir).
+- Yapım ve 3D “bake” betikleri bu depoda `tools/` klasöründedir. Büyük kaynaklar ve bilgi tabanı depoda yoktur; yedek Google Drive’da **Ulunavir_Backup_2026-12-06** klasöründedir (§12).
 - Discord duyuru webhook’u **asla** bu depoya konmaz. Gerekirse Phoenix, duyuru kanalında yeni bir webhook oluşturup onu yalnızca kutudaki özel dosyaya yazar.
-- 6 Aralık 2026 tarihinde sitede başka büyük işler de yürüyor (Balahnur paketi, 3D yaşam, hava, Pirdevis, ansiklopedi vb.). Bu rehber gün sonunda o değişikliklerle güncellenecektir.
+- 6 Aralık 2026 günü yayınlananlar (ayrıntı §14): Kâtip Pirdevis (kaynak bağlantıları, isteğe bağlı ses, günlük bilmece, Ulunavir Tales, Inoraxium süzgeci), Ulunavir Kütüphanesi, arama / kaldığın yerden devam, 3D yaşayan dünya, hava ve mevsimler, Balahnur gotik şehir paketi, arazi düzeltmesi, birinci şahıs + at, mobil dokunma iyileştirmesi.
 
 ---
 
@@ -19,8 +19,9 @@ Ulunavir Timeline is a static, single-page chronicle of the **Horaghfus** univer
 The same site also contains:
 
 - a **2D** interactive world map (tiles, places, caravans, ships, weather-like atmosphere, audio)
-- a **3D** explorable map / globe (three.js), baked from Phoenix’s Inkarnate layers
-- **Kâtip Pirdevis**, a persona chatbot that answers only from a published knowledge corpus, via a Cloudflare Worker proxy to Gemini
+- a **3D** explorable map / globe (three.js), with a living world, weather/seasons, first-person + horse, and the Balahnur gothic city pack
+- **Kâtip Pirdevis**, a persona chatbot (optional speech, source links, daily riddle) over a Cloudflare Worker proxy to Gemini
+- the **Ulunavir Library**: a candle-lit book UI for nine main character biographies plus a general Horaghfus encyclopaedia
 
 Live URL: https://vortexz-dev.github.io/Ulunavir-Timeline/
 
@@ -65,20 +66,23 @@ The site can keep running for years with: GitHub Pages left on, the Cloudflare W
 ```
 index.html          # shell, styles, script tags (cache-busted ?v= hashes)
 data.js             # window.TIMELINE — all published events/chapters (~239 on 2026-12-06)
-assets/app.js       # timeline UI
+assets/app.js       # timeline UI (search also lists library books + recently viewed)
 assets/tags.js      # encyclopedia / tag cards
 assets/themes.js    # era colours and particles
+assets/books.js, books.css, library/   # Ulunavir Library (character books + Horaghfus encyclopaedia)
 assets/style.css, map.css, explore.css, katip.css
 assets/img/         # event card + lightbox WebP images; announce-hero.jpg
 assets/tagimg/      # tag card images
 assets/map/         # 2D tiles, places.json, roads, fog, life data…
 assets/map3d/       # baked 3D terrain, models, yerler.json, ext/ (other continents), globe/
-assets/map.js       # 2D map; lazily imports map3d.js
-assets/map3d.js     # 3D map (three.js); lazily imports map3d_globe.js
+assets/map.js       # 2D map; lazily imports map3d.js (?v=M3D_V cache key)
+assets/map3d.js     # 3D map (assembled from box parts p1..p14); lazily imports map3d_globe.js
 assets/map3d_globe.js
+assets/map3d_life.js  # 3D living world (caravans, ships, pirates, rare dragon/serpent)
+assets/map3d_wx.js    # 3D weather and seasons
 assets/map-audio.js, music.js, music/, amb/, sfx/
-assets/katip.js     # Pirdevis UI + client-side retrieval
-assets/katip/       # kb.json, index.txt, shards in s/, pirdevis.webp
+assets/katip.js     # Pirdevis UI + retrieval + optional speech + daily riddle
+assets/katip/       # kb.json, index.txt, shards in s/, pirdevis.webp, riddles.json
 assets/fonts/, assets/vendor/, assets/explore.js
 HANDOFF.md          # this file
 tools/              # build/bake/worker scripts (see tools/README.md)
@@ -131,7 +135,7 @@ Published files: `assets/map/` (see `assets/map/README.md`).
 - Roads / caravan routes, sealanes, life/smoke points, fog field.
 - Original tile/mask scripts: `tools/mapsrc/` (large rasters live in `/workspace/mapsrc/` and the backup).
 
-The 2D map already has a “living world” (caravans, ships, etc.). Extending that into 3D is a separate task; do not regress the 2D experience.
+The 2D map already has a “living world” (caravans, ships, etc.). The 3D map now has its own living world (`assets/map3d_life.js`); do not regress the 2D experience when changing either.
 
 ---
 
@@ -141,19 +145,29 @@ Runtime code is `assets/map3d.js` + `assets/map3d_globe.js` (three.js r169, vend
 
 Bake scripts are in `tools/site-build/map3d/v2/` (original box path: `/workspace/frp-timeline/site-build/map3d/v2/`). They write into `/workspace/Ulunavir-Timeline/assets/map3d/` and use caches under `/workspace/map3d_work/`.
 
+**Assembling the 3D client JS (required after editing the part files):**
+
+- Canonical parts live only on the box: `/workspace/map3d_work/js/p1.js` … `p14.js`.
+- `assets/map3d.js` **is** `cat p1.js … p14.js` (nothing else). A helper exists at `/workspace/map3d_work/t200/asm.sh` but that script writes a *worktree* copy; for the published repo, concatenate the **canonical** parts into `/workspace/Ulunavir-Timeline/assets/map3d.js`.
+- Do not rebuild `map3d.js` from a stale private copy of the parts (that can revert someone else’s terrain or hook fixes). The coordination note `/workspace/map3d_work/COORD_t200.md` (box-only, 6 lines) explains this. Older bake history is in `/workspace/map3d_work/v4/PROGRESS.md` (box-only). This file is meant to be enough to continue without those notes.
+- After `map3d.js`, `map3d_*.js`, globe JS, or `assets/map3d/**` data change, run `python3 /workspace/frp-timeline/site-build/map3d/stamp_map3d.py` (same script is in `tools/site-build/map3d/stamp_map3d.py`). It writes a new `var M3D_V = '…';` in `assets/map.js` (the cache key used when lazily importing `map3d.js`) and refreshes `?v=` hashes in `index.html`.
+
 Typical Horaghfus (main continent) rebuild:
 
 1. Edit `edits.json` (volcano, Balahnur ellipse, Valdoran, Strömbah mountain, sun direction, …).
 2. `python3 terrain.py` — height (~100 s). Inputs: `/workspace/map3d_src/OnlyHoraghfus_Test/Horaghfus-Main_*`. Cache: `/workspace/map3d_work/v2cache/`.
 3. `python3 content.py` — places, roads, forests, buildings, outputs (~4 min).
 4. `python3 pack_models.py` — only when models change. Reads KayKit / Kenney / Quaternius packs from `/workspace/map3d_dl/` and `/workspace/map3d_src/Example models/`, plus simplified meshes in `/workspace/map3d_work/simp/`.
-5. `python3 ../../stamp_map3d.py` — cache-bust stamp.
+5. **If `buildings.bin` for Balahnur was rewritten, rerun the gothic pack:** `python3 /workspace/frp-timeline/site-build/map3d/v2/balahnur_pack.py /workspace/Ulunavir-Timeline` (not yet copied into `tools/`; source meshes are `/workspace/map3d_src/Balahnur_pack/extracted/…`). The script is idempotent. Facade clean-up after the first pack is in commit `56d7f4d`.
+6. `python3 ../../stamp_map3d.py` — cache-bust stamp (`M3D_V` + `index.html`).
 
 Other continents (ext/):
 
 - `python3 world.py` — heights, biomes, buildings for continents under `assets/map3d/ext/`. Cache: `/workspace/map3d_work/wcache/`. Coast/biome hint image: `/workspace/map3d_src2/3D_Map/CompleteMap_Test.png`.
 - `world_B1.py` is an older variant; keep it, but `world.py` is the current script.
 - `globe.py` / `procmodels.py` support the globe view and procedural models.
+
+Runtime modules added 6 December 2026 (do not drop them when reassembling `map3d.js` — they are separate files): `assets/map3d_life.js` (living world), `assets/map3d_wx.js` (weather and seasons). First-person walk and horse (H / “At” button, collision, hoof/foot sounds) live in the assembled `map3d.js` parts (commit `d8ac321`). Terrain “ruffles” were smoothed and fields placed only on flat ground in `f4374a5`.
 
 Source / tool paths that are **not** in this git repo (restore from Drive backup):
 
@@ -167,7 +181,7 @@ Source / tool paths that are **not** in this git repo (restore from Drive backup
 | `/workspace/frp-timeline/` | All site-build data, images, refs, overlay, plans |
 | `/workspace/frp-kb/` | Markdown knowledge base used by Pirdevis |
 
-The Balahnur gothic city pack lives at `/workspace/map3d_src/Balahnur_pack/` (large). Integrating it into the 3D map is a content task, not a publish of this handoff.
+The Balahnur gothic city pack source is `/workspace/map3d_src/Balahnur_pack/` (large). It is already applied on the live map (`3c79aaa`, facades `56d7f4d`). Rerun `balahnur_pack.py` after any city rebake, then stamp.
 
 ---
 
@@ -176,9 +190,12 @@ The Balahnur gothic city pack lives at `/workspace/map3d_src/Balahnur_pack/` (la
 - **Spelling:** **Pirdevis** (not “Pirdeviz”). Older file names and the Worker hostname still say `pirdeviz`; leave those as they are, but all user-visible text and new docs must use Pirdevis.
 - **Persona:** an ancient, immortal scribe of Horaghfus; formal, brief, slightly lofty Turkish; addresses the reader as a mortal; never a servant (“efendim”, “emredersiniz”); never invents facts; if it is not in the records, says so; marks inference; no sexual content; may use markdown. At the end of an informative answer he should point to the source (era / event). The full system prompt is in `tools/katip-worker/src/index.js`.
 - **How it works:** the browser loads `assets/katip/kb.json`, retrieves the best chunk ids (BM25 + entities), and POSTs only the question, short history, and ids to the Worker. The Worker loads those chunks itself from the published site (so clients cannot inject context), calls Gemini, streams SSE, and caches answers in Cloudflare KV for 24 hours.
-- **Pinned facts:** `tools/site-build/katip_facts.md` (always included).
-- **Rebuild corpus:** automatically at the end of `build.py`, or `python3 tools/site-build/katip_kb.py`.
-- **Deploy Worker:** directory `tools/katip-worker/`. `npx wrangler deploy` after Cloudflare login. `wrangler.toml` already has `account_id`, KV bindings `CACHE` and `PINS`, and `SITE`. If the secret is missing: `npx wrangler secret put GEMINI_API_KEY`. The key was not stored in the project tree; if you must rotate it, Phoenix has to provide a new Gemini key and you put it only in Cloudflare (never in git).
+- **Sources in answers (bfed518, c17100d):** replies may include clickable links to timeline cards (`#eNNN` deep links), tag cards, and map places (⚲). Malformed link markup is shown as plain text. Map links also work from earlier chat turns.
+- **Optional speech:** the visitor can have Pirdevis read answers aloud in the browser (off unless chosen).
+- **Daily riddle:** “Kumlardan bir sır” — a local, daily riddle; data in `assets/katip/riddles.json`.
+- **Corpus:** rebuilt from the timeline, tags, `/workspace/frp-kb`, and stories taken from Ulunavir Tales (https://cptshape.github.io/ulunavir-tales/#/browser). **Inoraxium lines must stay filtered out** of the KB (`c17100d`). Pinned facts: `tools/site-build/katip_facts.md`.
+- **Rebuild corpus:** automatically at the end of `build.py`, or `python3 tools/site-build/katip_kb.py`. Then run `build.py` before you rely on a freshly stamped `index.html`.
+- **Deploy Worker:** from `tools/katip-worker/`, after Cloudflare login: `npx wrangler deploy`. `wrangler.toml` already has `account_id`, KV bindings `CACHE` and `PINS`, and `SITE`. Secrets exist **only** as Cloudflare Worker secrets (`npx wrangler secret put GEMINI_API_KEY`). Never put the Gemini key, the Discord webhook, or `/workspace/frp-timeline-private/` into git or into the Drive backup.
 - Map community pins use the same Worker at `/pins`.
 
 Models configured in the Worker (as of this handoff): `gemini-3.5-flash-lite`, fallbacks `gemini-3.1-flash-lite` and `gemini-3.5-flash`. Update here if you change them.
@@ -189,23 +206,30 @@ Models configured in the Worker (as of this handoff): `gemini-3.5-flash-lite`, f
 
 On the Grok Bot box the Pages clone is `/workspace/Ulunavir-Timeline` and `gh` is logged in as **Vortexz-dev**.
 
-```bash
-# 1. Rebuild data and assets (only if you changed timeline/images/tags/KB)
-python3 /workspace/frp-timeline/site-build/build.py
-#    or, from a checkout that has tools/: python3 tools/site-build/build.py
-#    (paths inside the script still point at /workspace/... unless you edit them)
+Order matters:
 
-# 2. Other people may be pushing the same day — always rebase first. Never force-push main.
+1. If you changed timeline, images, tags or the Pirdevis corpus, run `build.py` **first**. It rewrites `data.js`, images, `tags.js`, `assets/katip/`, and cache-busts `index.html`.
+2. If you changed 3D parts or baked map data, assemble `assets/map3d.js` from canonical `p1.js`–`p14.js` if needed, rerun `balahnur_pack.py` after a city rebake, then run `stamp_map3d.py` so `M3D_V` in `assets/map.js` and the `?v=` hashes in `index.html` match the new bytes. Running only `build.py` after a map JS change is not enough to bump `M3D_V`.
+3. Deploy the Worker only if `tools/katip-worker/` changed: `npx wrangler deploy`. API keys stay in Cloudflare; never commit them.
+4. Then publish the static repo.
+
+```bash
+# Timeline / tags / KB (paths inside the script still assume /workspace/...)
+python3 /workspace/frp-timeline/site-build/build.py
+# or: python3 tools/site-build/build.py
+
+# 3D JS or baked assets, after assembly / balahnur_pack.py if needed:
+python3 /workspace/frp-timeline/site-build/map3d/stamp_map3d.py
+
+# Other people may be pushing the same day — always rebase first. Never force-push main.
 cd /workspace/Ulunavir-Timeline
 git pull --rebase origin main
-
-# 3. Commit only what you changed, then push main. GitHub Pages updates in a minute or two.
-git add -A   # or a narrower path if others are also working
+git add path/to/changed/files   # not git add -A on a busy day
 git commit -m "Clear message of what changed"
 git push origin main
 ```
 
-`tools/site-build/publish.sh` is a shorthand that runs `build.py`, `git add -A`, commits and pushes. **Do not use it blindly** on a day when several agents are editing the repo — it stages everything.
+`tools/site-build/publish.sh` runs `build.py`, `git add -A`, commits and pushes. **Do not use it blindly** when several agents are editing the repo.
 
 Verify on the live URL before telling Phoenix it is done. If you cannot test a change, say so.
 
@@ -288,7 +312,7 @@ https://drive.google.com/drive/folders/1RRv78XwiAmMY91-U408--SNL53XCgbA2
 
 Name: **Ulunavir_Backup_2026-12-06**. It includes this repo, box-only pipelines, source maps, model packs, refs and the FRP knowledge base. It excludes `/workspace/frp-timeline-private/` (webhook), huge redundant `backup_*` folders, old bake caches such as `map3d_work/v2cache_preB`, debug `.npy` dumps, `frp-timeline/screens` QA shots, and `npm` caches.
 
-Archive file names and byte sizes are listed in `00_MANIFEST.txt` inside that folder (filled in after the upload). This section will also be refreshed at the end of 6 December together with other site changes from the same day.
+Archives total **7.3 GiB** (7,862,910,193 bytes); checksums are in `SHA256SUMS.txt`. Because the uploader’s per-file limit is 100 MB, each `.tar.gz` was split into 90 MiB parts (88 parts; see `00_HOW_TO_JOIN.txt`). As of the first upload pass (14:43, Europe/Istanbul, UTC+3) Drive held the manifests, `HANDOFF.txt`, checksums, join instructions, and only `01_repo_….tar.gz.part001`–`part006`. The remaining parts and the unsplit archives stayed on the box at `/workspace/ulunavir_backup_2026-12-06/`. Prefer `HANDOFF.txt` on Drive; an earlier `HANDOFF.md` was auto-converted to a Google Doc.
 
 ---
 
@@ -303,9 +327,32 @@ These paths are box-specific. After the subscription ends they may vanish unless
 | `/workspace/frp-timeline/katip` | Worker + avatars |
 | `/workspace/frp-timeline/handoff` | Earlier FRP-bot handoff JSONs |
 | `/workspace/map3d_work`, `map3d_src`, `map3d_src2`, `map3d_dl`, `mapsrc` | 3D/2D sources and caches |
+| `/workspace/map3d_work/js/p1.js` … `p14.js` | Canonical 3D client parts (concatenate → `assets/map3d.js`) |
+| `/workspace/map3d_work/COORD_t200.md` | Short box-only note on not overwriting `map3d.js` from stale parts |
+| `/workspace/map3d_work/v4/PROGRESS.md` | Older 3D bake / globe history (box-only) |
+| `/workspace/frp-timeline/site-build/map3d/v2/balahnur_pack.py` | Re-skin Balahnur after a city rebake |
 | `/workspace/frp-kb` | Knowledge base (do not publish raw off-limits trees) |
 | `/workspace/frp-timeline-private` | Webhook only — never copy into git or Drive |
 
 ---
 
-*Written 6 December 2026 (Europe/Istanbul, UTC+3) so a future agent can continue after the Grok Bot subscription ends. Refresh this file at the end of the day’s remaining site work.*
+## 14. What landed on 6 December 2026 (t200)
+
+Commits below `18f0448` (this handoff) on `main`. Another executor may still be pushing map fixes; always `git pull --rebase` and never force-push.
+
+| Commit | What |
+|---|---|
+| `bfed518` | Pirdevis: source links also to the map (⚲ place), `#eNNN` deep links, optional spoken answers, daily riddle “Kumlardan bir sır”, new card Julius “I - The Weight of Truth”, KB refreshed from Ulunavir Tales (**no Inoraxium**) |
+| `c17100d` | Pirdevis: malformed links become plain text; map links work from earlier turns; Inoraxium lines removed from the KB |
+| `187664d` | Ulunavir Library: nine main-character life books + a general Horaghfus encyclopaedia (candle-lit stormy desk, page turn, contents/index, page sound); “Kaldığın yerden devam et” button; search lists books and recently viewed; light paper sound when a lore sheet opens (`assets/books.js`, `assets/books.css`, `assets/library/`) |
+| `c050cf1` | Library typography/paging (no empty page bottoms, images shrink or yield to text, contents page numbers checked), more realistic page turn, worn edges, candle falloff; larger mobile touch targets |
+| `f4374a5` | 3D terrain: smoothed the “ruffles” / faceted hills; fields sit only on flat ground |
+| `14f5226` | 3D living world (`assets/map3d_life.js`): road caravans, riders, walkers, army columns; trade ships that enter/leave ports and never cross land; coastal fishers; pirates hunt, chase, fight, flee or sink; rare dragon and sea serpent; night lanterns, wakes, dust; distance- and zoom-scaled sound |
+| `3c79aaa` | Balahnur gothic city pack: 13,467 buildings re-skinned (common houses, noble mansions, wall modules, watchtowers, gatehouse), night window lights, low-poly LOD |
+| `d8ac321` | First-person + horse (H / “At”: faster, higher eye line, bay horse, gallop); collision with buildings/walls (gates open; do not start inside a house); foot/hoof sounds by surface; distant church bells near cities; neigh |
+| `6e69f1a` | Weather and seasons (`assets/map3d_wx.js`): five cloud/rain tiers (tier 4 lightning, max two cells; tier 5 rare tornado, never at first open); no rain in the South (sandstorm instead); snow on high/northern peaks, Karduwh wind-drift; season cycle + “Mevsim ve hava” button; close-range rain streaks, storm haze; light weather audio |
+| `56d7f4d` | Balahnur facade clean-up: LOD colour flecks removed (collapsed ornament shards stripped, details lifted off the wall, softer normals) |
+
+---
+
+*Refreshed 6 December 2026, evening (Europe/Istanbul, UTC+3), after the t200 features above landed. A future agent can continue from this file without the Grok Bot box, provided the Drive/box sources are restored for rebakes.*
