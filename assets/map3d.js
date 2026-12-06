@@ -206,7 +206,7 @@ async function build(){
   MAT.rock = MAT.leaf[7]; MAT.rockSn = MAT.leaf[8]; MAT.rockDk = MAT.leaf[9];
   buildSky(); buildMoons(); buildTerrain(); if (EXT.W) buildExtTerrain(); buildOcean(); buildRoads(); buildBuildings(bldBuf); buildBridges(); buildShips(); buildSpecial(); buildTrees(treesBuf);
   buildSmoke(); buildClouds(); buildCirrus(); buildWind(); buildFields(); buildVeg(); buildRocks(); buildBergs(); buildMist(); buildLabels(); buildNightLights();
-  built = true;
+  built = true; m3xLoad();   // t200
 }
 function mergeYerler(Y){
   if (!Y) return;
@@ -1493,6 +1493,7 @@ function updateFrame(dt){
   if (CLD){ CLD.material.uniforms.op.value = d > 1300 ? Math.max(.35, 1 - (d - 1300) / 1500) : 1; updateDeck(); }
   if (windG) windG.material.uniforms.op.value = Math.min(1, Math.max(0, (d - 30) / 80)) * Math.min(1, Math.max(0, (500 - d) / 200));
   updateSpecial(dt); updateFPS(dt); if (EXT.W) updateExt(dt);
+  if (M3X.tick) M3X.tick(dt);   // t200 yaşayan dünya + hava
 }
 function resize(){ if (!renderer) return; const w = root.clientWidth, h = root.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); labels.forEach((l) => { l.w = 0; }); if (GLB.g) GLB.g.resize(w, h); }
 
@@ -2482,9 +2483,9 @@ function sndProbe(){
   const near = (L, r0, r1) => { let b = 0; for (const p of L) b = Math.max(b, 1 - sst(r0, r1, Math.hypot(p[0] - x, p[1] - z))); return b; };
   const h = hAt3(x, z), inB = (x0, z0, x1, z1) => x >= x0 && x < x1 && z >= z0 && z < z1 ? 1 : 0;
   const snow = Math.max(inB(1028, -64, 1344, 198) * land, sst(3.3, 4.8, h / EX) * land);
-  return {zf, town, land, coast: sndCoast(x, z) * 40, night: U.nightK.value, storm: 0, ship: 0, car: 0,
+  return m3xProbe({zf, town, land, coast: sndCoast(x, z) * 40, night: U.nightK.value, storm: 0, ship: 0, car: 0,
     harbor: near(F.ports, 1.5, 6), forge: near(F.forges, 1.5, 7), waterfall: near(F.falls, 1, 5), temple: near(F.temples, 1.5, 7), eerie: near(F.blav, 4, 18),
-    desert: inB(413, 1712, 1073, 2022) * land, snow};
+    desert: inB(413, 1712, 1073, 2022) * land, snow});
 }
 function sndTick(now){
   if (now - SND.t < 250) return; SND.t = now;
@@ -2555,6 +2556,15 @@ function spinBindUI(){
   if (r){ r.addEventListener('input', () => setSpinMul(r.value)); }
   applySpinUI();
 }
+
+// ------------------------------------------------------------ t200: yaşayan dünya + hava/mevsim modülleri (assets/map3d_life.js, assets/map3d_wx.js); burada yalnızca bağlantı
+const M3X = {mods: [], tick: null};
+function m3xLoad(){
+  const ctx = {THREE, scene, camera, renderer, U, D, EXT, cam, FP, DNC, root, sunLight, hemi, yMesh, yAt, contAt, EX, sndA, clouds: () => CLOUDS_ON, shared: {}};
+  Promise.all(['map3d_life.js', 'map3d_wx.js'].map((f) => import('./' + f + '?v=' + V).then((m) => m.init(ctx)).catch((e) => { console.warn('3D ' + f, e); return null; })))
+    .then((L) => { M3X.mods = L.filter(Boolean); M3X.tick = (dt) => { for (const m of M3X.mods) try { m.tick(dt); } catch (e){ if (!m.err){ m.err = 1; console.warn('3D mod', e); } } }; window.__ulvMap3D.x = L.map((m) => m && m.api); });
+}
+function m3xProbe(p){ for (const m of M3X.mods) if (m.probe) try { const q = m.probe(p); for (const k in q) p[k] = Math.max(p[k] || 0, q[k]); } catch (e) {} return p; }
 
 // ------------------------------------------------------------ t167/t168: Street View tarzı birinci şahıs
 const FP = {on: false, dragging: false, vy: 0, bob: 0, breath: 0, keys: {}, yaw: 0, pitch: -.12, x: 0, y: 0, z: 0, saved: null, ghost: null, hint: null, exitBtn: null};
