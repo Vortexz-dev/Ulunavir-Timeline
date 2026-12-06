@@ -37,7 +37,7 @@ function hAt(x, z){
   return (HGT[i] * (1 - tx) + HGT[i + 1] * tx) * (1 - tz) + (HGT[i + HW] * (1 - tx) + HGT[i + HW + 1] * tx) * tz;
 }
 // exact height of the rendered terrain mesh (same triangulation as chunkGeo) -> objects sit on the ground
-let VH = null, VW = 0;   // vertex heights (grid every 0.5 km, shared by mesh + object placement)
+let VH = null, VW = 0, HILL = null;   // t200: HILL = smooth hill height added at load (for terrain lighting)   // vertex heights (grid every 0.5 km, shared by mesh + object placement)
 function yMesh(x, z){
   if (x < 0 || z < 0 || x > WK || z > HK) return EXT.conts.length ? extY(x, z) : -3;
   if (!VH) return 0;
@@ -153,20 +153,44 @@ async function build(){
   const fp = pixels(fBm), ap = pixels(aBm); FAC = new Uint8Array(HW * HH);
   for (let i = 0, j = 0; i < FAC.length; i++, j += 4){ const m = Math.max(fp[j], fp[j + 1], fp[j + 2], ap[j]); if (m > 110) FAC[i] = m === fp[j] ? 1 : m === fp[j + 1] ? 2 : m === fp[j + 2] ? 3 : 4; }
   MASKP = pixelsAt(mBm, 2048, 1536); AUXP = ap; VEGP = pixelsAt(vegBm, 2048, 1536);
-  // A3: gentle, wide, low rolling hills — interior only, avoid POIs/roads/fields/water/steep slopes
-  { const hn = (x, z) => { const n1 = hash(((x * .07) | 0) * 7919 + ((z * .07) | 0)) - .5, n2 = hash(((x * .19) | 0) * 104729 + ((z * .19) | 0)) - .5;
-      return (Math.sin(x * .055 + n1 * 4) * Math.cos(z * .048 + n2 * 3) * .55 + Math.sin(x * .12 + z * .09) * .25) * (.55 + .45 * (hash(((x / 18) | 0) * 31 + ((z / 18) | 0)) > .42 ? 1 : 0)); };
+  // A3 hills, t200 rewrite: the old version used cell-hashed (discontinuous) phases and a per-vertex on/off mask, which made
+  // jagged 'Ruffles chip' folds and tilted the farm fields. Now: continuous value noise + a soft eligibility weight that is
+  // eroded (min filter) then box-blurred, so hills rise smoothly and roads/towns/fields stay on their original flat ground.
+  { const V0 = VH.slice(), NV = VW * (HH + 1), W0 = new Float32Array(NV);
+    const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const vn2 = (x, z) => { const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+      const h = (i, j) => hash((i + 4096) * 7919 + (j + 4096) * 104729);
+      return (h(ix, iz) * (1 - ux) + h(ix + 1, iz) * ux) * (1 - uz) + (h(ix, iz + 1) * (1 - ux) + h(ix + 1, iz + 1) * ux) * uz; };
+    const hn = (x, z) => { const n1 = vn2(x * .07, z * .07) - .5, n2 = vn2(x * .19, z * .19) - .5;
+      return (Math.sin(x * .055 + n1 * 4) * Math.cos(z * .048 + n2 * 1.5) * .55 + Math.sin(x * .12 + z * .09) * .25) * (.55 + .45 * sm(.35, .55, vn2(x / 18, z / 18))); };
+    // field footprints (+0.6 km margin) keep their ground
+    const FM = new Uint8Array(NV);
+    if (D && D.fields) for (const [fx, fz, fw, fl, th] of D.fields){ const C = Math.cos(th), S = Math.sin(th), hw = fw / 2 + .6, hl = fl / 2 + .6, R = Math.hypot(hw, hl);
+      for (let j = Math.max(0, Math.floor((fz - R) * 2)); j <= Math.min(HH, Math.ceil((fz + R) * 2)); j++) for (let i = Math.max(0, Math.floor((fx - R) * 2)); i <= Math.min(VW - 1, Math.ceil((fx + R) * 2)); i++){
+        const dx = i * .5 - fx, dz = j * .5 - fz, lx = C * dx + S * dz, lz = -S * dx + C * dz; if (Math.abs(lx) < hw && Math.abs(lz) < hl) FM[j * VW + i] = 1; } }
+    const PL = (D && D.places || []).map((p) => [p.x, p.z, p.kind === 'capital' ? 14 : p.kind === 'city' ? 8 : 4]);
     for (let j = 2; j < HH - 2; j++) for (let i = 2; i < HW - 2; i++){
-      const x = i * .5, z = j * .5, k = j * VW + i, h0 = VH[k]; if (h0 < .06) continue;
+      const k = j * VW + i, h0 = V0[k]; if (h0 < .06 || FM[k]) continue;
       const mi = Math.min(2047, i), mj = Math.min(1535, j), mk = (mj * 2048 + mi) * 4;
-      if (MASKP[mk] > 40 || MASKP[mk + 2] > 20 || MASKP[mk + 3] > 25) continue;
-      if (AUXP && AUXP[(Math.min(HH - 1, j) * HW + Math.min(HW - 1, i)) * 4 + 1] < 200) continue;
-      const sl = Math.abs(VH[k + 1] - VH[k - 1]) + Math.abs(VH[k + VW] - VH[k - VW]); if (sl > .35) continue;
-      if (h0 > 2.4 * EX) continue;
-      let near = false; if (D && D.places) for (const p of D.places){ if (Math.hypot(p.x - x, p.z - z) < (p.kind === 'capital' ? 14 : p.kind === 'city' ? 8 : 4)){ near = true; break; } }
-      if (near) continue;
-      const add = hn(x, z) * .55 * EX; if (add > .02) VH[k] = h0 + add;
+      let w = sm(.06, .25, h0) * (1 - sm(25, 60, MASKP[mk])) * (1 - sm(10, 30, MASKP[mk + 2])) * (1 - sm(12, 38, MASKP[mk + 3]));
+      if (AUXP) w *= sm(185, 215, AUXP[(Math.min(HH - 1, j) * HW + Math.min(HW - 1, i)) * 4 + 1]);
+      const sl = Math.abs(V0[k + 1] - V0[k - 1]) + Math.abs(V0[k + VW] - V0[k - VW]); w *= 1 - sm(.25, .4, sl);
+      w *= 1 - sm(2.1 * EX, 2.4 * EX, h0);
+      if (w > 0){ const x = i * .5, z = j * .5; for (const [px, pz, r] of PL){ const d = Math.hypot(px - x, pz - z); if (d < r * 1.6){ w *= sm(r, r * 1.6, d); if (w <= 0) break; } } }
+      W0[k] = w;
     }
+    // erode (min, r=3 = 1.5 km) then 2x box blur (r=5 = 2.5 km): smooth weight that never leaks into excluded ground
+    const T = new Float32Array(NV), pass = (src, dst, r, dir, op) => { const n = dir ? HH + 1 : VW, m = dir ? VW : HH + 1;
+      for (let a = 0; a < m; a++){ const at = (q) => dir ? q * VW + a : a * VW + q; let sum = 0;
+        if (op) for (let q = -r; q < r; q++) sum += src[at(Math.min(n - 1, Math.max(0, q)))];
+        for (let q = 0; q < n; q++){
+          if (op){ sum += src[at(Math.min(n - 1, q + r))]; dst[at(q)] = sum / (2 * r + 1); sum -= src[at(Math.max(0, q - r))]; }
+          else { let v = 1; for (let t = Math.max(0, q - r); t <= Math.min(n - 1, q + r); t++){ const s2 = src[at(t)]; if (s2 < v) v = s2; } dst[at(q)] = v; } } } };
+    pass(W0, T, 3, 0, 0); pass(T, W0, 3, 1, 0);
+    for (let it = 0; it < 2; it++){ pass(W0, T, 5, 0, 1); pass(T, W0, 5, 1, 1); }
+    HILL = new Float32Array(NV);
+    for (let j = 0; j <= HH; j++) for (let i = 0; i < VW; i++){ const k = j * VW + i, w = W0[k]; if (w < .002) continue;
+      const add = hn(i * .5, j * .5) * .55 * EX * w; if (add > 0){ HILL[k] = Math.max(0, add < .06 ? add * add / .12 : add - .03); VH[k] = V0[k] + HILL[k]; } }
   }
   const extBld = initExt(extX);
   if (extBld){ const u = new Uint8Array(bldBuf.byteLength + extBld.byteLength); u.set(new Uint8Array(bldBuf), 0); u.set(new Uint8Array(extBld), bldBuf.byteLength); bldBuf = u.buffer; }
@@ -245,13 +269,13 @@ function buildSky(){
 
 // ------------------------------------------------------------ terrain
 const TERR_V = `
-uniform mat4 shMat; varying vec2 vW; varying vec3 vP; varying vec4 vSh;
-void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xz; vP = wp.xyz; vSh = shMat * wp; gl_Position = projectionMatrix * viewMatrix * wp; }`;
+uniform mat4 shMat; attribute vec2 hg; varying vec2 vW; varying vec3 vP; varying vec4 vSh; varying vec2 vHg;
+void main(){ vHg = hg; vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xz; vP = wp.xyz; vSh = shMat * wp; gl_Position = projectionMatrix * viewMatrix * wp; }`;
 const TERR_F = `
 precision highp sampler2DArray;
 uniform sampler2D colTex, nTex, mTex, facTex, auxTex, shMap; uniform highp sampler2DArray gTex, gNrm;
 uniform vec4 tileXf, hover; uniform vec3 sun, camPos, sunCol, skyCol, gndCol, volc, swampC; uniform float borderVis, time, ex, shOn, camD, bakeK;
-varying vec2 vW; varying vec3 vP; varying vec4 vSh;
+varying vec2 vW; varying vec3 vP; varying vec4 vSh; varying vec2 vHg;
 ${NOISE}
 ${ATMO}
 #include <packing>
@@ -285,6 +309,7 @@ void main(){
   vec3 n = normalize(texture2D(nTex, uv).xyz * 2.0 - 1.0);
   vec4 M = texture2D(mTex, uv); vec4 A = texture2D(auxTex, uv);
   float hk = vP.y / ex, slope = 1.0 - n.y;
+  n = normalize(vec3(n.x / max(n.y, .2) - vHg.x, 1.0, n.z / max(n.y, .2) - vHg.y));   // t200: light the smooth runtime hills (baked normal map predates them)
   float dist = length(vP - camPos);
   float dk = 1.0 - smoothstep(22.0, 85.0, dist);
   float nz = fbm(vW * .35), nz2 = vn(vW * 2.3);
@@ -413,6 +438,11 @@ function chunkGeo(cx, cy, step = 1){
   }
   let o = 0; for (let j = 0; j < S; j++) for (let i = 0; i < S; i++){ const a = j * N + i, b = a + 1, c = a + N, d = c + 1; idx[o++] = a; idx[o++] = c; idx[o++] = b; idx[o++] = b; idx[o++] = c; idx[o++] = d; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const hg = new Float32Array(N * N * 2);   // t200: smooth gradient of the runtime hills (per-vertex, interpolated -> no facets)
+  if (HILL){ const H = (i, j) => HILL[Math.min(Math.max(j, 0), HH) * VW + Math.min(Math.max(i, 0), VW - 1)];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++){ const gi = i0 + i * step, gj = j0 + j * step, k = (j * N + i) * 2;
+      hg[k] = (H(gi + 1, gj) - H(gi - 1, gj)); hg[k + 1] = (H(gi, gj + 1) - H(gi, gj - 1)); } }
+  g.setAttribute('hg', new THREE.BufferAttribute(hg, 2));
   g.computeVertexNormals(); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
 }
 const tileCache = {};
@@ -1499,7 +1529,7 @@ window.__ulvMap3D = {open, close, rockCheck, moons: () => DNC.algurd && ({a: DNC
 // ------------------------------------------------------------ v3: farm fields (crisp meshes draped on the terrain)
 const FIELD_F = `
 uniform sampler2D nTex, auxTex; uniform vec3 sun, sunCol, skyCol, gndCol, camPos; uniform float op;
-varying vec2 vL, vSz; varying float vCrop, vR; varying vec3 vP;
+varying vec2 vL, vSz; varying float vCrop, vR, vFade; varying vec3 vP;
 ${NOISE}
 ${ATMO}
 vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
@@ -1507,39 +1537,49 @@ void main(){
   vec2 uv = vP.xz / vec2(1024.0, 768.0);
   vec3 n = normalize(texture2D(nTex, uv).xyz * 2.0 - 1.0);
   int c = int(vCrop + .5);
-  vec3 a = c == 0 ? vec3(.80, .66, .30) : c == 1 ? vec3(.44, .58, .22) : c == 2 ? vec3(.47, .35, .22) : c == 3 ? vec3(.84, .78, .26) : c == 4 ? vec3(.30, .44, .18) : vec3(.68, .62, .40);
-  a = lin(a) * (.9 + .2 * vR);
+  vec3 a = c == 0 ? vec3(.70, .60, .36) : c == 1 ? vec3(.46, .54, .28) : c == 2 ? vec3(.45, .36, .25) : c == 3 ? vec3(.70, .66, .38) : c == 4 ? vec3(.36, .46, .24) : vec3(.62, .57, .40);
+  a = lin(a);
+  a = mix(a, vec3(dot(a, vec3(.3, .55, .15))), .28) * (.9 + .16 * vR);          // t200: muted, natural crop tones
   float rows = c == 2 ? 70.0 : 46.0;
   float st = .5 + .5 * sin(vL.x * rows * 6.2832 / max(vSz.x, .1) * vSz.x);
-  float f = mix(.84, 1.06, smoothstep(.2, .8, st));
-  a *= f * (.92 + .16 * vn(vP.xz * 9.0 + vR * 20.0));
-  vec2 e = min(vL, vSz - vL); float edge = min(e.x, e.y);
-  a = mix(lin(vec3(.30, .36, .18)), a, smoothstep(.006, .022, edge));       // hedge / verge
+  float f = mix(.94, 1.03, smoothstep(.2, .8, st));
+  a *= f * (.9 + .2 * vn(vP.xz * 9.0 + vR * 20.0)) * (.94 + .12 * vn(vP.xz * 2.3 + vR * 7.0));
+  vec2 e = min(vL, vSz - vL); float edge = min(e.x, e.y) + (vn(vP.xz * 26.0 + vR * 11.0) - .5) * .02;
+  a = mix(lin(vec3(.33, .37, .22)), a, smoothstep(.008, .03, edge));       // hedge / verge (soft)
   float sh = texture2D(auxTex, uv).a;
   float dif = max(dot(n, sun), 0.0);
   vec3 col = a * (mix(gndCol, skyCol, .8) * .62 + sunCol * dif * sh);
   col = atmo(col, vP, camPos);
-  gl_FragColor = vec4(col, op * smoothstep(0.0, .01, edge));
+  gl_FragColor = vec4(col, op * vFade * smoothstep(-.004, .03, edge));
   #include <colorspace_fragment>
 }`;
-let FIELDM = null;
+let FIELDM = null, FIELD_N = null;
 function buildFields(){
-  const L = D.fields || []; if (!L.length) return;
-  const SX = 4, SZ = 3, nv = (SX + 1) * (SZ + 1), ni = SX * SZ * 6;
-  const pos = new Float32Array(L.length * nv * 3), lo = new Float32Array(L.length * nv * 2), sz = new Float32Array(L.length * nv * 2), cr = new Float32Array(L.length * nv * 2), idx = new Uint32Array(L.length * ni);
-  L.forEach(([x, z, w, l, th, crop], f) => {
-    const c = Math.cos(th), s = Math.sin(th), r = hash(f * 7 + 1), ov = f * nv;
+  // t200: fields only on flat-ish ground (relief across the plot <= .15), dense grid (~0.1 km) sampled from the exact terrain mesh,
+  // so plots follow the ground instead of cutting through it as tilted shards; gentle relief fades the plot slightly.
+  const L0 = D.fields || []; if (!L0.length) return;
+  const L = [];
+  L0.forEach((F, f) => { const [x, z, w, l, th] = F, c = Math.cos(th), s = Math.sin(th); let mn = 1e9, mx = -1e9;
+    for (let j = 0; j <= 6; j++) for (let i = 0; i <= 8; i++){ const lx = (i / 8 - .5) * w, lz = (j / 6 - .5) * l, y = yMesh(x + c * lx - s * lz, z + s * lx + c * lz); if (y < mn) mn = y; if (y > mx) mx = y; }
+    if (mx - mn <= .15 && mn > .004) L.push([F, f, mx - mn]); });
+  let nv = 0, ni = 0; const dims = L.map(([F]) => { const SX = Math.max(4, Math.ceil(F[2] / .1)), SZ = Math.max(3, Math.ceil(F[3] / .1)); nv += (SX + 1) * (SZ + 1); ni += SX * SZ * 6; return [SX, SZ]; });
+  const pos = new Float32Array(nv * 3), lo = new Float32Array(nv * 2), sz = new Float32Array(nv * 2), cr = new Float32Array(nv * 2), fd = new Float32Array(nv), idx = new Uint32Array(ni);
+  let ov = 0, o = 0;
+  L.forEach(([[x, z, w, l, th, crop], f, rel], q) => {
+    const [SX, SZ] = dims[q], c = Math.cos(th), s = Math.sin(th), r = hash(f * 7 + 1), fade = 1 - Math.min(1, Math.max(0, (rel - .08) / .07)) * .45;
     for (let j = 0; j <= SZ; j++) for (let i = 0; i <= SX; i++){
       const lx = (i / SX - .5) * w, lz = (j / SZ - .5) * l, px = x + c * lx - s * lz, pz = z + s * lx + c * lz, k = ov + j * (SX + 1) + i;
-      pos.set([px, yAt(px, pz) + .012, pz], k * 3); lo.set([lx + w / 2, lz + l / 2], k * 2); sz.set([w, l], k * 2); cr.set([crop, r], k * 2);
+      pos.set([px, yAt(px, pz) + .01, pz], k * 3); lo.set([lx + w / 2, lz + l / 2], k * 2); sz.set([w, l], k * 2); cr.set([crop, r], k * 2); fd[k] = fade;
     }
-    let o = f * ni; for (let j = 0; j < SZ; j++) for (let i = 0; i < SX; i++){ const a = ov + j * (SX + 1) + i, b = a + 1, cc = a + SX + 1, d = cc + 1; idx.set([a, cc, b, b, cc, d], o); o += 6; }
+    for (let j = 0; j < SZ; j++) for (let i = 0; i < SX; i++){ const a = ov + j * (SX + 1) + i, b = a + 1, cc = a + SX + 1, d = cc + 1; idx.set([a, cc, b, b, cc, d], o); o += 6; }
+    ov += (SX + 1) * (SZ + 1);
   });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aL', new THREE.BufferAttribute(lo, 2)); g.setAttribute('aS', new THREE.BufferAttribute(sz, 2)); g.setAttribute('aC', new THREE.BufferAttribute(cr, 2));
+  FIELD_N = [L0.length, L.length, nv];
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aL', new THREE.BufferAttribute(lo, 2)); g.setAttribute('aS', new THREE.BufferAttribute(sz, 2)); g.setAttribute('aC', new THREE.BufferAttribute(cr, 2)); g.setAttribute('aF', new THREE.BufferAttribute(fd, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
   FIELDM = new THREE.ShaderMaterial({transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     uniforms: {nTex: U.nTex, auxTex: U.auxTex, sun: U.sun, sunCol: U.sunCol, skyCol: U.skyCol, gndCol: U.gndCol, camPos: U.camPos, fogCol: U.fogCol, fogK: U.fogK, hazeK: U.hazeK, op: {value: 1}},
-    vertexShader: 'attribute vec2 aL, aS, aC; varying vec2 vL, vSz; varying float vCrop, vR; varying vec3 vP; void main(){ vL = aL; vSz = aS; vCrop = aC.x; vR = aC.y; vec4 wp = modelMatrix * vec4(position, 1.0); vP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }',
+    vertexShader: 'attribute vec2 aL, aS, aC; attribute float aF; varying vec2 vL, vSz; varying float vCrop, vR, vFade; varying vec3 vP; void main(){ vFade = aF; vL = aL; vSz = aS; vCrop = aC.x; vR = aC.y; vec4 wp = modelMatrix * vec4(position, 1.0); vP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }',
     fragmentShader: FIELD_F});
   const m = new THREE.Mesh(g, FIELDM); m.renderOrder = 2; m.frustumCulled = false; scene.add(m);
 }
