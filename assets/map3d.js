@@ -2568,7 +2568,7 @@ function m3xLoad(){
 function m3xProbe(p){ for (const m of M3X.mods) if (m.probe) try { const q = m.probe(p); for (const k in q) p[k] = Math.max(p[k] || 0, q[k]); } catch (e) {} return p; }
 
 // ------------------------------------------------------------ t167/t168: Street View tarzı birinci şahıs
-const FP = {on: false, dragging: false, vy: 0, bob: 0, breath: 0, keys: {}, yaw: 0, pitch: -.12, x: 0, y: 0, z: 0, saved: null, ghost: null, hint: null, exitBtn: null};
+const FP = {horse: false, hm: null, stepK: -1, amb: 0, bellT: 20, col: null, horseBtn: null, on: false, dragging: false, vy: 0, bob: 0, breath: 0, keys: {}, yaw: 0, pitch: -.12, x: 0, y: 0, z: 0, saved: null, ghost: null, hint: null, exitBtn: null};
 const FP_H = .068, FP_SPD = .055, FP_SPRINT = .13, FP_JUMP = .085, FP_G = .22;   // t168: slightly taller eye, stronger jump
 function fpBtn(){
   const b = document.createElement('button'); b.type = 'button'; b.className = 'm3d-fp'; b.title = 'Birinci şahıs (sürükle ve bırak)';
@@ -2604,12 +2604,15 @@ function fpEnter(x, z){
   root.classList.add('m3d-fp-on'); closeCard();
   fpExitBtn().classList.add('on');
   cv.requestPointerLock && cv.requestPointerLock();
-  if (!FP.hint){ const h = document.createElement('div'); h.className = 'm3d-fp-hint'; h.textContent = 'WASD yürü · Shift koş · Space zıpla · Fare bak · F/Q çık'; root.appendChild(h); FP.hint = h; }
+  if (!FP.hint){ const h = document.createElement('div'); h.className = 'm3d-fp-hint'; h.textContent = 'WASD yürü · Shift koş · Space zıpla · H ata bin/in · Fare bak · F/Q çık'; root.appendChild(h); FP.hint = h; }
+  fpHorseBtn().classList.add('on'); fpColBuild();
+  if (fpBlocked(FP.x, FP.z)) outer: for (let r = .01; r < .6; r += .01) for (let a = 0; a < 6.28; a += .4){ const nx = x + Math.cos(a) * r, nz = z + Math.sin(a) * r; if (!fpBlocked(nx, nz) && fpSolid(nx, nz) != null){ FP.x = nx; FP.z = nz; FP.y = yMesh(nx, nz) + FP_H; break outer; } }   // t200: never start inside a house
   FP.hint.classList.add('on'); setTimeout(() => FP.hint && FP.hint.classList.remove('on'), 5000);
 }
 function fpExit(){
   if (!FP.on) return; FP.on = false; { const el = root.querySelector('.m3d-compass'); if (el) el.classList.remove('on'); }; root.classList.remove('m3d-fp-on');
   if (FP.exitBtn) FP.exitBtn.classList.remove('on');
+  if (FP.horseBtn) FP.horseBtn.classList.remove('on'); fpHorse(false);
   if (document.pointerLockElement) document.exitPointerLock();
   if (FP.saved){ Object.assign(cam, FP.saved); Object.assign(goal, FP.saved.goal || FP.saved); flying = 0; }
   FP.keys = {}; FP.vy = 0;
@@ -2621,6 +2624,7 @@ function fpBind(){
     // Esc only releases pointer lock (browser); never exit FP / never close map
     if (e.code === 'Escape'){ e.preventDefault(); e.stopPropagation(); return; }
     if (e.code === 'KeyF' || e.code === 'KeyQ'){ e.preventDefault(); fpExit(); return; }
+    if (e.code === 'KeyH'){ e.preventDefault(); if (!e.repeat) fpHorse(!FP.horse); return; }
     FP.keys[e.code] = 1; if (['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight'].includes(e.code)) e.preventDefault();
   }, true);   // capture so map Esc handler never sees Esc while FP
   window.addEventListener('keyup', (e) => { if (FP.on) FP.keys[e.code] = 0; });
@@ -2643,25 +2647,30 @@ function fpUpdate(dt){
   if (FP.keys.KeyA){ dx += c; dz += s; } if (FP.keys.KeyD){ dx -= c; dz -= s; }
   const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
   const moving = (FP.keys.KeyW || FP.keys.KeyS || FP.keys.KeyA || FP.keys.KeyD) && len > 0;
-  const spd = moving ? (sprint ? FP_SPRINT : FP_SPD) : 0;
+  const EYE = FP.horse ? FP_H * 1.65 : FP_H;   // t200: horse = higher camera, faster
+  const spd = moving ? (FP.horse ? (sprint ? FP_SPRINT * 2.3 : FP_SPD * 2.6) : (sprint ? FP_SPRINT : FP_SPD)) : 0;
   if (moving){
-    const nx = FP.x + dx * spd * dt * 60, nz = FP.z + dz * spd * dt * 60, gy = fpSolid(nx, nz);
-    if (gy != null){ const step = gy + FP_H - FP.y; if (step < .045){ FP.x = nx; FP.z = nz; } }
+    const mx = dx * spd * dt * 60, mz = dz * spd * dt * 60, lim = FP.horse ? .06 : .045;
+    const stuck = fpBlocked(FP.x, FP.z);   // dropped inside a footprint -> let the player walk out
+    const ok = (nx, nz) => { const gy = fpSolid(nx, nz); return gy != null && gy + EYE - FP.y < lim && (stuck || !fpBlocked(nx, nz)); };
+    if (ok(FP.x + mx, FP.z + mz)){ FP.x += mx; FP.z += mz; }          // t200: building/wall collision with wall sliding
+    else if (ok(FP.x + mx, FP.z)) FP.x += mx; else if (ok(FP.x, FP.z + mz)) FP.z += mz;
   }
   // gravity / jump — don't zero vy while ascending
   const ground = fpSolid(FP.x, FP.z);
-  const onG = ground != null && FP.y <= ground + FP_H + .002 && FP.vy <= 0;
+  const onG = ground != null && FP.y <= ground + EYE + .002 && FP.vy <= 0;
   if (onG){
-    FP.y = ground + FP_H; FP.vy = 0;
+    FP.y += (ground + EYE - FP.y) * Math.min(1, dt * 14); if (Math.abs(ground + EYE - FP.y) < .004) FP.y = ground + EYE; FP.vy = 0;
     if (FP.keys.Space){ FP.vy = FP_JUMP; FP.keys.Space = 0; }
   } else {
     FP.vy -= FP_G * dt * 60; FP.y += FP.vy * dt * 60;
-    if (ground != null && FP.y < ground + FP_H && FP.vy <= 0){ FP.y = ground + FP_H; FP.vy = 0; }
+    if (ground != null && FP.y < ground + EYE && FP.vy <= 0){ FP.y = ground + EYE; FP.vy = 0; }
   }
   // bob + breath — subtle but noticeable
-  if (moving && onG){ FP.bob += dt * (sprint ? 16 : 10); } else { FP.bob *= .88; }
+  if (moving && onG){ FP.bob += dt * (FP.horse ? (sprint ? 13 : 10) : sprint ? 16 : 10); } else { FP.bob *= .88; }
+  fpSteps(moving && onG, sprint);
   FP.breath += dt * 1.6;
-  const bobAmp = moving && onG ? (sprint ? .0045 : .0032) : 0;
+  const bobAmp = moving && onG ? (FP.horse ? (sprint ? .006 : .0042) : sprint ? .0045 : .0032) : 0;
   const bobY = bobAmp * Math.sin(FP.bob) + Math.sin(FP.breath) * .0009;
   const bobX = moving && onG ? Math.sin(FP.bob * .5) * .0014 : Math.sin(FP.breath * .7) * .00035;
   camera.near = .006; camera.far = Math.max(900, cam.d * 4); camera.fov = 62; camera.updateProjectionMatrix();
@@ -2671,8 +2680,156 @@ function fpUpdate(dt){
 
   const lx = FP.x - Math.sin(FP.yaw) * Math.cos(FP.pitch), ly = FP.y + Math.sin(FP.pitch), lz = FP.z + Math.cos(FP.yaw) * Math.cos(FP.pitch);
   camera.lookAt(lx, ly, lz); camera.up.set(0, 1, 0);
+  fpHorseUpdate(moving && onG, sprint); fpAmbience(dt);
   cam.x = goal.x = FP.x; cam.z = goal.z = FP.z; cam.d = goal.d = .55; cam.yaw = goal.yaw = FP.yaw; cam.tilt = goal.tilt = FP.pitch;
   U.camPos.value.copy(camera.position); U.camD.value = .55;
   U.fogK.value = .00008; scene.fog.density = U.fogK.value;
   return true;
+}
+
+// ------------------------------------------------------------ t200: at, bina çarpışması, zemine göre ayak sesi, şehir çanları
+(function(){ const st = document.createElement('style'); st.textContent = '.m3d-fp-horse{position:absolute;right:66px;top:52px;z-index:6;display:none;padding:8px 14px;border-radius:16px;border:1px solid #e2b45a88;background:#0d0912d0;color:#e8d8b0;font:600 13px/1 Cormorant,serif;cursor:pointer}.m3d-fp-horse.on{display:block}.m3d-fp-horse:hover,.m3d-fp-horse.ride{background:#1a1424ee;border-color:#e2b45a}'; document.head.appendChild(st); })();
+function fpHorseBtn(){
+  if (FP.horseBtn) return FP.horseBtn;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'm3d-fp-horse'; b.title = 'Ata bin / in (H)'; b.textContent = 'At';
+  b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); sndPlay('click'); fpHorse(!FP.horse); });
+  root.appendChild(b); FP.horseBtn = b; return b;
+}
+function fpHorseMesh(){
+  if (FP.hm) return FP.hm;
+  // t200: low-poly but rounded bay horse (capsules); 1 unit = horse length, scaled to the map's person scale in fpHorseUpdate
+  const g = new THREE.Group(), coat = new THREE.MeshLambertMaterial({color: 0x6e4428}), dark = new THREE.MeshLambertMaterial({color: 0x22170f}), tack = new THREE.MeshLambertMaterial({color: 0x3b2516}), sock = new THREE.MeshLambertMaterial({color: 0xd9cdb8});
+  const cap = (r, l, m, par = g) => { const k = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 4, 10), m); par.add(k); return k; };
+  const body = cap(.17, .6, coat); body.rotation.x = Math.PI / 2; body.position.set(0, .95, 0);
+  const rump = cap(.16, .12, coat); rump.rotation.x = Math.PI / 2; rump.position.set(0, .99, -.3);
+  const neck = new THREE.Group(); neck.position.set(0, .98, .34); neck.rotation.x = .78; g.add(neck);       // leans forward from vertical
+  { const n = cap(.085, .36, coat, neck); n.position.y = .2; n.scale.set(.85, 1, 1.25);
+    const mane = new THREE.Mesh(new THREE.BoxGeometry(.035, .46, .06), dark); mane.position.set(0, .22, -.1); neck.add(mane);
+    const head = new THREE.Group(); head.position.set(0, .42, .02); head.rotation.x = 1.05; neck.add(head);
+    const hd = cap(.065, .26, coat, head); hd.position.y = .14; hd.scale.set(.85, 1, 1.15);
+    const muz = cap(.05, .05, dark, head); muz.position.y = .3;
+    for (const sx of [-1, 1]){ const ear = new THREE.Mesh(new THREE.ConeGeometry(.022, .08, 6), coat); ear.position.set(sx * .035, .02, -.07); ear.rotation.x = -1.2; head.add(ear); }
+    const fore = new THREE.Mesh(new THREE.BoxGeometry(.03, .12, .03), dark); fore.position.set(0, .03, -.06); head.add(fore);
+    const rein = new THREE.Mesh(new THREE.TorusGeometry(.2, .006, 4, 16, Math.PI * .9), tack); rein.rotation.set(Math.PI / 2, 0, Math.PI * .05); rein.position.set(0, .05, -.15); neck.add(rein); }
+  const saddle = cap(.15, .14, tack); saddle.rotation.x = Math.PI / 2; saddle.scale.set(1.15, 1, .35); saddle.position.set(0, 1.1, -.04);
+  const legs = []; for (const [x, z] of [[.1, .3], [-.1, .3], [.1, -.3], [-.1, -.3]]){ const L = new THREE.Group(); L.position.set(x, .86, z); const up = cap(.05, .3, coat, L); up.position.y = -.2; const lo = cap(.032, .34, coat, L); lo.position.y = -.52; const so = cap(.036, .03, sock, L); so.position.y = -.74; const hoof = new THREE.Mesh(new THREE.CylinderGeometry(.04, .045, .05, 8), dark); hoof.position.y = -.8; L.add(hoof); g.add(L); legs.push(L); }
+  const tail = cap(.04, .38, dark); tail.position.set(0, .82, -.52); tail.rotation.x = -.35;
+  g.userData = {neck, legs, tail}; g.visible = false; g.traverse((o) => { o.castShadow = true; o.frustumCulled = false; });
+  scene.add(g); return FP.hm = g;
+}
+function fpHorse(on){
+  FP.horse = !!on && FP.on; const m = FP.horse ? fpHorseMesh() : FP.hm; if (m) m.visible = FP.horse;
+  if (FP.horseBtn){ FP.horseBtn.classList.toggle('ride', FP.horse); FP.horseBtn.textContent = FP.horse ? 'Attan in' : 'At'; }
+  if (FP.on) fpSnd(FP.horse ? 'neigh' : 'dismount');
+}
+function fpHorseUpdate(moving, sprint){
+  const m = FP.hm; if (!m || !FP.horse) return;
+  const S = FP_H * 1.65 / 1.42, gy = yMesh(FP.x, FP.z);      // saddle height ~ rider eye
+  m.scale.setScalar(S); m.position.set(FP.x - Math.sin(FP.yaw) * S * .12, gy - .002, FP.z + Math.cos(FP.yaw) * S * .12); m.rotation.y = -FP.yaw;
+  const ph = FP.bob, k = moving ? (sprint ? .9 : .6) : 0, u = m.userData;
+  u.legs.forEach((L, i) => { L.rotation.x = Math.sin(ph * .5 + [0, .5, 1.6, 2.1][i] * Math.PI) * k * .55; });
+  u.neck.rotation.x = .78 + Math.sin(ph * .5) * .06 * k; u.tail.rotation.x = -.35 + Math.sin(ph * .5 + 1) * .1 * (k + .2);
+}
+// --- collision: oriented footprint boxes of buildings/walls (gates left open, rocks/props/piers walkable)
+function fpColBuild(){
+  if (FP.col || !BLD.list) return; const G = new Map();
+  for (const b of BLD.list){
+    const M = MODELS[b.m]; if (!M || /^(rk_|st_|pier|dock|flag|well|fence|grain|tent|crate|barrel|resource|wheel|rock|gp_)/.test(b.m) || /gate/.test(b.m)) continue;
+    const bb = M.bb, hx = (bb[3] - bb[0]) / 2 * b.s * .92, hz = (bb[5] - bb[2]) / 2 * b.s * .92; if (hx < .012 || hz < .012) continue;
+    const c = Math.cos(b.r), s = Math.sin(b.r), ox = (bb[3] + bb[0]) / 2 * b.s, oz = (bb[5] + bb[2]) / 2 * b.s;
+    const e = [b.x + c * ox + s * oz, b.z - s * ox + c * oz, c, s, hx, hz, b.top || 0], R = Math.hypot(hx, hz);
+    for (let i = Math.floor(e[0] - R); i <= Math.floor(e[0] + R); i++) for (let j = Math.floor(e[1] - R); j <= Math.floor(e[1] + R); j++){ const k = i * 4096 + j; let L = G.get(k); if (!L) G.set(k, L = []); L.push(e); }
+  }
+  FP.col = G;
+}
+function fpBlocked(x, z){
+  if (!FP.col) return false; const L = FP.col.get(Math.floor(x) * 4096 + Math.floor(z)); if (!L) return false; const r = .006, feet = FP.y - (FP.horse ? FP_H * 1.65 : FP_H);
+  for (const [cx, cz, c, s, hx, hz, top] of L){
+    if (top && top < feet + .01) continue;
+    const dx = x - cx, dz = z - cz, lx = c * dx - s * dz, lz = s * dx + c * dz;   // inverse of Ry(r)
+    if (Math.abs(lx) < hx + r && Math.abs(lz) < hz + r) return true;
+  }
+  return false;
+}
+// --- surface under the feet
+function fpSurface(x, z){
+  const y = yMesh(x, z), hk = y / EX;
+  if (x >= 0 && z >= 0 && x < WK && z < HK){
+    if (maskAt(x, z, 3) > .25) return 'stone';
+    if (maskAt(x, z, 0) > .2) return 'road';
+    if (hk > 2.55) return 'snow';
+    if (hk < .03) return 'sand';
+    return 'grass';
+  }
+  if (x >= 1028 && x < 1344 && z >= -64 && z < 198 || hk > 3.3) return 'snow';
+  if (x >= 413 && x < 1073 && z >= 1712 && z < 2022 || hk < .02) return 'sand';
+  const F = SND.feat; if (F) for (const t of F.towns) if (Math.hypot(t[0] - x, t[1] - z) < t[2] * .7) return 'stone';
+  return 'grass';
+}
+// --- tiny WebAudio synth (no extra downloads): footsteps, hooves, neigh, bells — everything quiet and soft
+const FPA = {noise: null, verb: null, force: 0};
+function fpAudio(){
+  if (!(sndLevel() || FPA.force) || !sndCtx() || SND.ctx.state !== 'running') return null;
+  const C = SND.ctx;
+  if (!FPA.noise){ const n = C.sampleRate, b = C.createBuffer(1, n, n), d = b.getChannelData(0); let br = 0; for (let i = 0; i < n; i++){ const w = Math.random() * 2 - 1; br = (br + .02 * w) / 1.02; d[i] = w * .6 + br * 3.2; } FPA.noise = b; }
+  if (!FPA.verb){   // small stone-street room: two feedback delays
+    const inp = C.createGain(), out = C.createGain(); out.gain.value = .22;
+    for (const [t, f] of [[.043, .32], [.071, .26]]){ const dl = C.createDelay(.2), fb = C.createGain(), lp = C.createBiquadFilter(); dl.delayTime.value = t; fb.gain.value = f; lp.type = 'lowpass'; lp.frequency.value = 2600; inp.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(out); }
+    out.connect(SND.master); FPA.verb = inp;
+  }
+  return C;
+}
+function fpBurst(C, t, {f = 1200, q = .8, type = 'bandpass', dur = .09, g = .2, att = .004, verb = 0, f2 = 0}){
+  const s = C.createBufferSource(), fl = C.createBiquadFilter(), gn = C.createGain();
+  s.buffer = FPA.noise; fl.type = type; fl.frequency.setValueAtTime(f, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur); fl.Q.value = q;
+  gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(g, t + att); gn.gain.exponentialRampToValueAtTime(.0005, t + dur);
+  s.connect(fl); fl.connect(gn); gn.connect(SND.master); if (verb) { const v = C.createGain(); v.gain.value = verb; gn.connect(v); v.connect(FPA.verb); }
+  s.start(t, Math.random() * .8); s.stop(t + dur + .05);
+}
+function fpTone(C, t, f, dur, g, type = 'sine', dest = SND.master){
+  const o = C.createOscillator(), gn = C.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+  gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(g, t + .003); gn.gain.exponentialRampToValueAtTime(.0003, t + dur); o.connect(gn); gn.connect(dest); o.start(t); o.stop(t + dur + .05);
+}
+function fpStep(surf, heavy){
+  const C = fpAudio(); if (!C) return; const t = C.currentTime + .005, r = () => .85 + Math.random() * .3, k = heavy ? 1.25 : 1;
+  if (surf === 'stone'){ fpBurst(C, t, {f: 900 * r(), q: 1.1, dur: .07, g: .16 * k, verb: .9}); fpBurst(C, t + .012, {f: 3200 * r(), q: 2, dur: .03, g: .05 * k, verb: .6}); fpTone(C, t, 95 * r(), .06, .07 * k); }
+  else if (surf === 'road'){ for (let i = 0; i < 4; i++) fpBurst(C, t + i * .011 * r(), {f: 1800 * r(), q: 1.4, dur: .05, g: .07 * k}); fpTone(C, t, 80, .05, .05 * k); }
+  else if (surf === 'sand'){ fpBurst(C, t, {type: 'lowpass', f: 900 * r(), f2: 300, q: .5, dur: .16, att: .03, g: .13 * k}); }
+  else if (surf === 'snow'){ for (let i = 0; i < 6; i++) fpBurst(C, t + i * .016 * r(), {f: 2400 * r(), q: 3, dur: .045, g: .055 * k}); fpBurst(C, t, {type: 'lowpass', f: 500, q: .7, dur: .12, g: .07 * k}); }
+  else { fpBurst(C, t, {type: 'highpass', f: 2200 * r(), q: .4, dur: .1, att: .012, g: .07 * k}); for (let i = 0; i < 3; i++) fpBurst(C, t + .01 + i * .02 * r(), {f: 4200 * r(), q: 4, dur: .03, g: .025 * k}); fpTone(C, t, 70, .05, .03 * k); }
+}
+function fpHoof(surf){
+  const C = fpAudio(); if (!C) return; const t = C.currentTime + .005, r = () => .9 + Math.random() * .2;
+  if (surf === 'stone' || surf === 'road'){ fpTone(C, t, 180 * r(), .07, .12); fpBurst(C, t, {f: 1400 * r(), q: 2.2, dur: .06, g: .13, verb: surf === 'stone' ? 1 : 0}); fpBurst(C, t + .004, {f: 3600, q: 3, dur: .025, g: .05, verb: .5}); }
+  else if (surf === 'snow'){ fpBurst(C, t, {type: 'lowpass', f: 700, q: .7, dur: .1, g: .12}); fpBurst(C, t, {f: 2400, q: 3, dur: .05, g: .05}); }
+  else { fpTone(C, t, 70 * r(), .09, .16); fpBurst(C, t, {type: 'lowpass', f: 600 * r(), q: .6, dur: .09, g: .12}); }
+}
+function fpSnd(k){
+  const C = fpAudio(); if (!C) return; const t = C.currentTime + .01;
+  if (k === 'neigh'){ const o = C.createOscillator(), f = C.createBiquadFilter(), g = C.createGain(), lfo = C.createOscillator(), lg = C.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(520, t); o.frequency.linearRampToValueAtTime(760, t + .25); o.frequency.exponentialRampToValueAtTime(260, t + 1.1);
+    lfo.frequency.value = 23; lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency); f.type = 'bandpass'; f.frequency.value = 1300; f.Q.value = 2.5;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05, t + .08); g.gain.setValueAtTime(.05, t + .6); g.gain.exponentialRampToValueAtTime(.0005, t + 1.15);
+    o.connect(f); f.connect(g); g.connect(SND.master); o.start(t); lfo.start(t); o.stop(t + 1.2); lfo.stop(t + 1.2);
+    fpBurst(C, t + 1.1, {type: 'lowpass', f: 400, q: .5, dur: .35, att: .05, g: .06}); }
+  else if (k === 'dismount'){ fpBurst(C, t, {type: 'lowpass', f: 500, q: .6, dur: .12, g: .1}); fpBurst(C, t + .02, {f: 2000, q: 1.5, dur: .05, g: .04}); }
+  else if (k === 'bell'){   // church bell: inharmonic partials (hum, prime, minor third, fifth, nominal) with long decays, distant
+    const f0 = 196 * (Math.random() < .5 ? 1 : 1.122), out = C.createGain(), lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; out.gain.value = .5; out.connect(lp); lp.connect(SND.master);
+    const v = C.createGain(); v.gain.value = .5; out.connect(v); v.connect(FPA.verb);
+    for (let i = 0; i < 3; i++){ const tt = t + i * 2.4; for (const [m, a, d] of [[.5, .5, 7], [1, .35, 5], [1.183, .3, 4], [1.5, .18, 3.5], [2, .22, 3], [2.74, .08, 2], [3.0, .06, 1.6]]) fpTone(C, tt, f0 * m, d, a * .05, 'sine', out); }
+  }
+}
+function fpSteps(active, sprint){
+  if (!active){ FP.stepK = Math.floor(FP.bob / Math.PI); return; }
+  const k = Math.floor(FP.bob / Math.PI); if (k === FP.stepK) return; FP.stepK = k;
+  const surf = fpSurface(FP.x, FP.z);
+  if (FP.horse){ fpHoof(surf); if (sprint && fpAudio()){ setTimeout(() => FP.on && fpHoof(surf), 70); setTimeout(() => FP.on && fpHoof(surf), 150); } else setTimeout(() => FP.on && fpHoof(surf), 110); }
+  else fpStep(surf, sprint);
+}
+// near towns in first person: map-audio already carries the town/market bed (probe 'town'); add distant bells now and then
+function fpAmbience(dt){
+  const F = SND.feat; if (!F) return; let town = 0;
+  for (const s of F.towns){ const d = Math.hypot(s[0] - FP.x, s[1] - FP.z); if (d < s[2] * 1.6) town = Math.max(town, 1 - sst(s[2] * .4, s[2] * 1.6, d)); }
+  FP.amb = town; FP.bellT -= dt;
+  if (FP.bellT <= 0){ FP.bellT = 45 + Math.random() * 60; if (town > .35 && U.nightK.value < .8 && fpAudio()) fpSnd('bell'); }
 }
