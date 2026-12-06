@@ -450,16 +450,20 @@ var Search = (function(){
   document.body.appendChild(ov);
   var inp = ov.querySelector('.sr-in'), res = ov.querySelector('.sr-res'), box = ov.querySelector('.sr-box');
   var IDX = null, PLACES = null, cur = [], act = -1, closeT = 0, opener = null;
-  var GI = {tag:'Etiketler', era:'Çağlar ve bölümler', card:'Olaylar', place:'Haritadaki yerler'};
+  var GI = {tag:'Etiketler', book:'Kütüphane', era:'Çağlar ve bölümler', card:'Olaylar', place:'Haritadaki yerler'};
+  var RKEY = 'ulv-sr-recent';
+  function recent(){ try { var a = JSON.parse(localStorage.getItem(RKEY) || '[]'); return Array.isArray(a) ? a : []; } catch(e){ return []; } }
+  function remember(o){ try { var a = recent().filter(function(r){ return !(r.k === o.k && r.id === String(o.id)); }); a.unshift({k:o.k, id:String(o.id)}); localStorage.setItem(RKEY, JSON.stringify(a.slice(0, 6))); } catch(e){} }
   function strip(s){ return String(s || '').replace(/\s+/g, ' '); }
   function mk(o){ o.f = o.keys.map(fold); o.fw = o.f.map(function(s){ return s.split(/[^a-z0-9]+/).filter(Boolean); }); o.fb = o.body ? fold(o.body) : ''; return o; }
   function index(){
     if (IDX) return IDX; IDX = [];
-    TAGS.forEach(function(k){ var i = INFO[k]; IDX.push(mk({k:'tag', id:k, label:k, sub:(KIND[kindOf(k)] || '') + (i.sub ? ' · ' + i.sub : ''), keys:[k].concat(i.alias || []), body:(i.bio || []).join(' '), t:kindOf(k), boost:6 + Math.min(4, (graph().nodes[graph().idx[k]].ev || 0) / 4)})); });
+    TAGS.forEach(function(k){ var i = INFO[k]; IDX.push(mk({k:'tag', id:k, label:k, sub:(KIND[kindOf(k)] || '') + (i.sub ? ' · ' + i.sub : ''), keys:[k].concat(i.alias || []), body:(i.bio || []).concat((i.facts || []).map(function(f){ return f[1]; })).join(' '), t:kindOf(k), boost:6 + Math.min(4, (graph().nodes[graph().idx[k]].ev || 0) / 4)})); });
     (D.chapters || []).forEach(function(c){ if (!document.querySelector('section.era[data-era="' + c.id + '"]')) return;
       IDX.push(mk({k:'era', id:c.id, label:c.name, sub:c.sub || 'Bölüm', keys:[c.name, c.sub || ''], body:c.sum || '', boost:5})); });
     EV.forEach(function(e){ IDX.push(mk({k:'card', id:e.o, label:e.title, sub:(function(cn){ return cn && fold(cn).indexOf(fold(String(e.date))) === 0 ? cn : e.date + (cn ? ' · ' + cn : ''); })((CH[e.era] || {}).name || ''), date:e.big, keys:[e.title, String(e.date)],
       body:strip([e.sum, typeof e.det === 'string' ? e.det : (e.det || []).join(' '), e.cons].join(' ')), boost:e.major ? 2 : 0})); });
+    try { if (window.__ulvBooks) window.__ulvBooks.searchItems().forEach(function(o){ IDX.push(mk(o)); }); } catch(e){}
     return IDX;
   }
   function loadPlaces(){
@@ -505,7 +509,7 @@ var Search = (function(){
     if (fold(body).length !== body.length) return esc(body.slice(a, b));
     return (a ? '…' : '') + esc(body.slice(a, p)) + '<mark>' + esc(body.slice(p, p + len)) + '</mark>' + esc(body.slice(p + len, b)) + (b < body.length ? '…' : '');
   }
-  var ICO = {tag:{c:'☉', p:'⌂', f:'⚑', r:'❦'}, era:'⧗', card:'✦', place:'⚲'};
+  var ICO = {tag:{c:'☉', p:'⌂', f:'⚑', r:'❦'}, era:'⧗', card:'✦', place:'⚲', book:'❧'};
   function run(){
     var q = fold(inp.value).replace(/\s+/g, ' ').trim(); index();
     if (!q){ idle(); return; }
@@ -518,7 +522,7 @@ var Search = (function(){
     gorder.forEach(function(k){
       html += '<div class="sr-g" role="presentation"><div class="sr-gh">' + GI[k] + ' <em>' + groups[k].length + (hits.filter(function(h){ return h.o.k === k; }).length > groups[k].length ? '+' : '') + '</em></div>';
       groups[k].forEach(function(h){ var o = h.o, n = cur.length; cur.push(o);
-        var ic = o.k === 'tag' ? ICO.tag[o.t] : ICO[o.k], col = o.k === 'tag' ? 'rgb(' + COL[o.t] + ')' : o.k === 'card' ? '#e2b45a' : o.k === 'era' ? '#c9a2ff' : '#7fd6c8';
+        var ic = o.k === 'tag' ? ICO.tag[o.t] : ICO[o.k], col = o.k === 'tag' ? 'rgb(' + COL[o.t] + ')' : o.k === 'card' ? '#e2b45a' : o.k === 'era' ? '#c9a2ff' : o.k === 'book' ? '#f0a868' : '#7fd6c8';
         html += '<div class="sr-r" role="option" id="sr' + n + '" data-n="' + n + '" style="--c:' + col + '"><span class="sr-ic" aria-hidden="true">' + ic + '</span><span class="sr-tx"><b>' + hl(o.label, h.at, q.length) + '</b>' +
           '<span class="sr-sub">' + (h.snip != null ? snippet(o.body, h.snip, q.length) : esc(o.sub)) + '</span></span>' + (o.k === 'card' ? '<span class="sr-date">' + esc(o.date) + '</span>' : '') + '</div>'; });
       html += '</div>';
@@ -528,7 +532,11 @@ var Search = (function(){
   }
   function idle(){
     cur = []; var top = graph().nodes.slice().sort(function(a, b){ return b.w - a.w; }).slice(0, 12);
-    var h = '<div class="sr-g"><div class="sr-gh">Sık geçenler</div><div class="sr-chips">';
+    var h = '', rc = recent().map(function(r){ return IDX.filter(function(x){ return x.k === r.k && String(x.id) === r.id; })[0]; }).filter(Boolean);
+    if (rc.length){ h += '<div class="sr-g"><div class="sr-gh">Son baktıkların</div><div class="sr-chips">';
+      rc.forEach(function(o){ var i = cur.length; cur.push(o); h += '<button type="button" class="sr-chip sr-r" data-n="' + i + '" id="sr' + i + '" style="--c:' + (o.k === 'tag' ? 'rgb(' + COL[o.t] + ')' : o.k === 'card' ? '#e2b45a' : o.k === 'book' ? '#f0a868' : o.k === 'era' ? '#c9a2ff' : '#7fd6c8') + '">' + (o.k === 'tag' ? '' : (o.k === 'book' ? ICO.book : ICO[o.k]) + ' ') + esc(o.label) + '</button>'; });
+      h += '</div></div>'; }
+    h += '<div class="sr-g"><div class="sr-gh">Sık geçenler</div><div class="sr-chips">';
     top.forEach(function(n){ var o = IDX.filter(function(x){ return x.k === 'tag' && x.id === n.k; })[0]; var i = cur.length; cur.push(o);
       h += '<button type="button" class="sr-chip sr-r" data-n="' + i + '" id="sr' + i + '" style="--c:rgb(' + COL[n.t] + ')">' + esc(n.k) + '</button>'; });
     h += '</div></div><p class="sr-tipx">Bir harf bile yeter: “a”, “neb”, “ark”… Türkçe karakterler fark etmez (ş = s, ı = i).</p>';
@@ -540,6 +548,8 @@ var Search = (function(){
   }
   function choose(n){
     var o = cur[n]; if (!o) return;
+    remember(o);
+    if (o.k === 'book'){ close(true); if (window.__ulvBooks) window.__ulvBooks.openBook(o.id); return; }
     if (o.k === 'tag'){ close(true); Nav.tag(o.id, srchBtn); }
     else if (o.k === 'card') Nav.card(o.id);
     else if (o.k === 'era') Nav.era(o.id);
