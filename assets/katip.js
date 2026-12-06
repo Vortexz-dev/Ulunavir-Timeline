@@ -83,7 +83,7 @@ var LSEEN = {}, LN = 0;   // per message: each target linked once, at most 6 but
 var LINK = /\[\[\s*(kart|tag|yer)\s*:\s*([^|\]]{1,80}?)\s*(?:\|([^\]]{1,120}))?\]\]|⟦\s*(kart|tag|yer)\s*:\s*([^⟧|]{1,80}?)\s*⟧/gi;
 // t200: map places (assets/map/places.json) for [[yer:id|Ad]] links -> opens the map at that place
 var PLACES = null;
-function loadPlaces(){ if (PLACES) return; PLACES = {}; fetch('assets/map/places.json', {cache:'no-cache'}).then(function(r){ return r.ok ? r.json() : []; }).then(function(a){ if (a && !Array.isArray(a)) a = a.places; (a || []).forEach(function(p){ if (p && p.id) PLACES[p.id] = p; }); }).catch(function(){}); }
+function loadPlaces(){ if (PLACES) return; PLACES = {}; fetch('assets/map/places.json').then(function(r){ return r.ok ? r.json() : []; }).then(function(a){ if (a && !Array.isArray(a)) a = a.places; (a || []).forEach(function(p){ if (p && p.id) PLACES[p.id] = p; }); if (typeof rendered !== 'undefined' && rendered && !busy && st.msgs.some(function(m){ return /\[\[\s*yer\s*:/i.test(m.t); })) render(); }).catch(function(){}); }
 function placeOf(id){ if (!PLACES) return null; id = String(id).trim(); if (PLACES[id]) return PLACES[id]; var f = fold(id).replace(/[^a-z0-9]+/g, ''); for (var k in PLACES){ var p = PLACES[k]; if (fold(p.name).replace(/[^a-z0-9]+/g, '') === f) return p; } return null; }
 function linkHTML(kind, id, label){
   var N = window.__ulvNav, D = window.TIMELINE, TI = window.TAGINFO || {};
@@ -111,9 +111,11 @@ function inline(s){
   while ((m = LINK.exec(s))){ out += fmt(s.slice(last, m.index)) + (m[1] ? linkHTML(m[1], m[2], m[3] && m[3].trim()) : linkHTML(m[4], m[5], '')); last = LINK.lastIndex; }
   return out + fmt(s.slice(last));
 }
+function unlink(s){ return s.replace(/\[\[(?!\s*(?:kart|tag|yer)\s*:)([^\]|\n]{0,120})(?:\|([^\]\n]{1,120}))?\]\]/gi, function(m, a, b){ return b || a; }); }   // t200: stray [[x|label]] -> label
 function md(src){
   LSEEN = {}; LN = 0;
   src = src.replace(/\[\[[^\]\n]*\]?$/, '').replace(/⟦[^⟧\n]*$/, '').replace(/⟦(?!\s*(?:kart|tag|yer)\s*:)[^⟧\n]*⟧\s?/gi, '');   // hide a link still being typed; ⟦kart:N⟧ markers become links, other raw markers are hidden
+  src = unlink(src);
   var lines = src.replace(/\r/g,'').split('\n'), html = '', list = null, para = [];
   function flushP(){ if (para.length){ html += '<p>' + para.map(inline).join('<br>') + '</p>'; para = []; } }
   function flushL(){ if (list){ html += '</' + list + '>'; list = null; } }
