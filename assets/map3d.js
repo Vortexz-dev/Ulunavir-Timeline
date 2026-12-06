@@ -1489,7 +1489,7 @@ function updateFrame(dt){
     if (key !== DNC.shKey || clock - (DNC.shT || 0) > .4){ DNC.shKey = key; DNC.shT = clock; renderer.shadowMap.needsUpdate = true; }
   } else renderer.shadowMap.needsUpdate = false;
   routeMats.forEach(({m, kind}) => { m.uniforms.op.value = kind === 'dirt' ? Math.min(1, Math.max(0, (160 - d) / 80)) : kind === 'road' ? Math.min(.85, Math.max(0, (d - 70) / 80)) * Math.min(1, Math.max(0, (420 - d) / 160))
-    : kind === 'trade' ? Math.min(1, Math.max(0, (d - 60) / 90)) * Math.min(1, Math.max(.35, (900 - d) / 300)) : Math.min(1, Math.max(.3, (900 - d) / 300)); });
+    : kind === 'trade' ? Math.min(1, Math.max(0, (d - 60) / 90)) * Math.min(1, Math.max(.35, (900 - d) / 300)) : Math.min(1, Math.max(0, (d - 45) / 85)) * Math.min(1, Math.max(.3, (900 - d) / 300)); });   // t200 x5: sea-lane dashes fade out up close (were big pale rectangles on the water)
   if (TR.imp) TR.imp.visible = d < 520;
   if (CLD){ CLD.material.uniforms.op.value = d > 1300 ? Math.max(.35, 1 - (d - 1300) / 1500) : 1; updateDeck(); }
   if (windG) windG.material.uniforms.op.value = Math.min(1, Math.max(0, (d - 30) / 80)) * Math.min(1, Math.max(0, (500 - d) / 200));
