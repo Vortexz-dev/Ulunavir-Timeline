@@ -150,7 +150,7 @@ Bake scripts are in `tools/site-build/map3d/v2/` (original box path: `/workspace
 - Canonical parts live only on the box: `/workspace/map3d_work/js/p1.js` … `p14.js`.
 - `assets/map3d.js` **is** `cat p1.js … p14.js` (nothing else). A helper exists at `/workspace/map3d_work/t200/asm.sh` but that script writes a *worktree* copy; for the published repo, concatenate the **canonical** parts into `/workspace/Ulunavir-Timeline/assets/map3d.js`.
 - Do not rebuild `map3d.js` from a stale private copy of the parts (that can revert someone else’s terrain or hook fixes). The coordination note `/workspace/map3d_work/COORD_t200.md` (box-only, 6 lines) explains this. Older bake history is in `/workspace/map3d_work/v4/PROGRESS.md` (box-only). This file is meant to be enough to continue without those notes.
-- After `map3d.js`, `map3d_*.js`, globe JS, or `assets/map3d/**` data change, run `python3 /workspace/frp-timeline/site-build/map3d/stamp_map3d.py` (same script is in `tools/site-build/map3d/stamp_map3d.py`). It writes a new `var M3D_V = '…';` in `assets/map.js` (the cache key used when lazily importing `map3d.js`) and refreshes `?v=` hashes in `index.html`.
+- After `map3d.js`, `map3d_*.js`, globe JS, or `assets/map3d/**` data change, run `python3 /workspace/frp-timeline/site-build/map3d/stamp_map3d.py` (same script is in `tools/site-build/map3d/stamp_map3d.py`). It writes a new `var M3D_V = '…';` in `assets/map.js` (the cache key used when lazily importing `map3d.js`) and refreshes `?v=` hashes in `index.html`. After the 6 December map work the live value is `68e73cd7dc`.
 
 Typical Horaghfus (main continent) rebuild:
 
@@ -349,10 +349,16 @@ Commits below `18f0448` (this handoff) on `main`. Another executor may still be 
 | `f4374a5` | 3D terrain: smoothed the “ruffles” / faceted hills; fields sit only on flat ground |
 | `14f5226` | 3D living world (`assets/map3d_life.js`): road caravans, riders, walkers, army columns; trade ships that enter/leave ports and never cross land; coastal fishers; pirates hunt, chase, fight, flee or sink; rare dragon and sea serpent; night lanterns, wakes, dust; distance- and zoom-scaled sound |
 | `3c79aaa` | Balahnur gothic city pack: 13,467 buildings re-skinned (common houses, noble mansions, wall modules, watchtowers, gatehouse), night window lights, low-poly LOD |
-| `d8ac321` | First-person + horse (H / “At”: faster, higher eye line, bay horse, gallop); collision with buildings/walls (gates open; do not start inside a house); foot/hoof sounds by surface; distant church bells near cities; neigh |
+| `d8ac321` | First-person + horse (H / “At”: faster, higher eye line, bay horse, gallop); collision with buildings/walls (gates open; do not start inside a house); footsteps by ground type, hooves, distant city bells and a neigh — all synthesized in the browser, not recorded files |
 | `6e69f1a` | Weather and seasons (`assets/map3d_wx.js`): five cloud/rain tiers (tier 4 lightning, max two cells; tier 5 rare tornado, never at first open); no rain in the South (sandstorm instead); snow on high/northern peaks, Karduwh wind-drift; season cycle + “Mevsim ve hava” button; close-range rain streaks, storm haze; light weather audio |
 | `56d7f4d` | Balahnur facade clean-up: LOD colour flecks removed (collapsed ornament shards stripped, details lifted off the wall, softer normals) |
+| `a95cfc7` | Sea-route dashes fade at close zoom, which fixed the large pale rectangles on the sea; routes stay visible when zoomed out |
+| `a329694` | Seasonal trees (autumn orange/red/yellow, winter sparse snow-dusted crowns; evergreens stay green); tornado made clearly visible (dark funnel, debris at the base) |
+| `f7bf89d` | Seasonal grass tufts and bushes (dry gold/brown in autumn, pale and snow-dusted in winter where trees take snow); tornado top fades into the cloud base at far zoom |
+
+Live 3D cache key after this work: `M3D_V = '68e73cd7dc'` in `assets/map.js` (bumped by `stamp_map3d.py`). If you change 3D assets, regenerate it; do not hard-code this value forever.
+
 
 ---
 
-*Refreshed 6 December 2026, evening (Europe/Istanbul, UTC+3), after the t200 features above landed. A future agent can continue from this file without the Grok Bot box, provided the Drive/box sources are restored for rebakes.*
+*Refreshed 6 December 2026, 17:25-hour wrap-up (Europe/Istanbul, UTC+3), after the last map commits (`a95cfc7`, `a329694`, `f7bf89d`; live `M3D_V` `68e73cd7dc`). A future agent can continue from this file without the Grok Bot box, provided the Drive/box sources are restored for rebakes.*
