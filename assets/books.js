@@ -335,15 +335,37 @@ var Sfx = (function(){
     try { var a = U().Ambience.state().st; if (!a.on) return 0; return Math.max(0, Math.min(1, (+a.vol || 0) / 100)); } catch(e){ return 0; }
   }
   function env(g, t, peak, a, d){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+  // page turn: an airy swish (band sweep) + paper grain (tiny random crackles) + a soft flap as it lands
   function paper(level, dur){
     if (!(level > 0)) return; var c = ensure(); if (!c) return;
     var now = c.currentTime; if (now - last < 0.12) return; last = now;
-    var t = now + 0.01, d = dur || 0.34, s = src(wn), bp = c.createBiquadFilter(), hp = c.createBiquadFilter(), g = c.createGain();
-    bp.type = 'bandpass'; bp.Q.value = 0.7; bp.frequency.setValueAtTime(3000 + Math.random() * 600, t); bp.frequency.exponentialRampToValueAtTime(800 + Math.random() * 200, t + d);
-    hp.type = 'highpass'; hp.frequency.value = 380;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.55 * level, t + 0.025);
-    g.gain.exponentialRampToValueAtTime(0.22 * level, t + d * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    s.connect(bp); bp.connect(hp); hp.connect(g); g.connect(out); s.start(t, Math.random() * 2); s.stop(t + d + 0.05);
+    var t = now + 0.01, d = dur || 0.42;
+    var s = src(wn), bp = c.createBiquadFilter(), hp = c.createBiquadFilter(), g = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null;
+    bp.type = 'bandpass'; bp.Q.value = 0.55; bp.frequency.setValueAtTime(1400 + Math.random() * 300, t); bp.frequency.exponentialRampToValueAtTime(4200, t + d * 0.45); bp.frequency.exponentialRampToValueAtTime(1100, t + d);
+    hp.type = 'highpass'; hp.frequency.value = 420;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32 * level, t + d * 0.18); g.gain.exponentialRampToValueAtTime(0.4 * level, t + d * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    if (pan){ pan.pan.setValueAtTime(0.35, t); pan.pan.linearRampToValueAtTime(-0.35, t + d); }
+    s.connect(bp); bp.connect(hp); hp.connect(g); (pan ? (g.connect(pan), pan) : g).connect(out); s.start(t, Math.random() * 2); s.stop(t + d + 0.05);
+    for (var k = 0; k < 7; k++){   // grain
+      var tk = t + d * (0.1 + Math.random() * 0.6), gk = c.createGain(), sk = src(wn), fk = c.createBiquadFilter();
+      fk.type = 'bandpass'; fk.frequency.value = 2500 + Math.random() * 3500; fk.Q.value = 2.5;
+      env(gk, tk, (0.12 + Math.random() * 0.18) * level, 0.002, 0.012 + Math.random() * 0.02);
+      sk.connect(fk); fk.connect(gk); gk.connect(out); sk.start(tk, Math.random() * 2); sk.stop(tk + 0.05);
+    }
+    var tf = t + d * 0.92, sf = src(bn), lf = c.createBiquadFilter(), gf = c.createGain();
+    lf.type = 'lowpass'; lf.frequency.value = 700; env(gf, tf, 0.35 * level, 0.008, 0.09);
+    sf.connect(lf); lf.connect(gf); gf.connect(out); sf.start(tf, Math.random()); sf.stop(tf + 0.15);
+  }
+  // candle: one to three faint wick crackles
+  function crackle(level){
+    if (!(level > 0)) return; var c = ensure(); if (!c) return;
+    var n = 1 + Math.floor(Math.random() * 3), t = c.currentTime + 0.02;
+    for (var i = 0; i < n; i++){
+      var ti = t + i * (0.03 + Math.random() * 0.09), g = c.createGain(), s = src(wn), f = c.createBiquadFilter();
+      f.type = 'highpass'; f.frequency.value = 1800 + Math.random() * 1500;
+      env(g, ti, (0.05 + Math.random() * 0.06) * level, 0.001, 0.008 + Math.random() * 0.012);
+      s.connect(f); f.connect(g); g.connect(out); s.start(ti, Math.random() * 2); s.stop(ti + 0.04);
+    }
   }
   function thump(level){
     if (!(level > 0)) return; var c = ensure(); if (!c) return;
@@ -377,7 +399,7 @@ var Sfx = (function(){
     r.g.gain.cancelScheduledValues(ctx.currentTime); r.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.25);
     setTimeout(function(){ try { r.a.stop(); r.b.stop(); r.g.disconnect(); } catch(e){} }, 1400);
   }
-  return {paper:paper, thump:thump, thunder:thunder, rainOn:rainOn, rainOff:rainOff, siteLevel:siteLevel, ensure:ensure};
+  return {paper:paper, crackle:crackle, thump:thump, thunder:thunder, rainOn:rainOn, rainOff:rainOff, siteLevel:siteLevel, ensure:ensure};
 })();
 
 // soft parchment rustle when a tag card ("bilgi kâğıdı") opens: once per open, quiet, follows the ambience switch/volume
@@ -416,24 +438,24 @@ function build(){
   var el = document.createElement('div'); el.className = 'lib'; el.hidden = true;
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Ulunavir Kütüphanesi');
   el.innerHTML =
-    '<div class="lib-bg"></div><canvas class="lib-rain" aria-hidden="true"></canvas><div class="lib-glow" aria-hidden="true"></div><div class="lib-flash" aria-hidden="true"></div><div class="lib-vig" aria-hidden="true"></div>' +
+    '<div class="lib-bg"></div><canvas class="lib-rain" aria-hidden="true"></canvas><div class="lib-glow" aria-hidden="true"></div><div class="lib-flash" aria-hidden="true"></div><div class="lib-vig" aria-hidden="true"></div><canvas class="lib-dust" aria-hidden="true"></canvas>' +
     '<header class="lib-top"><div class="lib-tt"><span>Ulunavir Arşivi</span><b>Kütüphane</b></div><p class="lib-hint">Bir kitap seç — kapağına dokun, sayfaları çevir.</p>' +
     '<button type="button" class="lib-ib lib-snd" aria-pressed="true" title="Kütüphane sesleri (yağmur, sayfa)">' + ICON_SND + '</button>' +
     '<button type="button" class="lib-ib lib-x" aria-label="Kütüphaneyi kapat (Esc)" title="Kapat (Esc)">' + ICON_X + '</button></header>' +
     '<div class="lib-shelf" role="list"></div>' +
     '<div class="rd" aria-live="polite"><div class="rd-stage"><div class="bk"><div class="bk-case bk-case-l"></div><div class="bk-case bk-case-r"></div><i class="bk-stack bk-stack-l"></i><i class="bk-stack bk-stack-r"></i>' +
-    '<div class="bk-half bk-L"></div><div class="bk-half bk-R"></div><div class="bk-leaf"><div class="lf lf-f"></div><div class="lf lf-b"></div></div><i class="bk-light"></i></div>' +
+    '<div class="bk-half bk-L"></div><div class="bk-half bk-R"></div><div class="bk-leaf"></div><i class="bk-light"></i></div>' +
     '<div class="bk-meas fc pg pg-r" aria-hidden="true"><div class="pg-hd">.</div><div class="pg-body"></div><div class="pg-no">0</div></div></div>' +
-    '<nav class="rd-nav"><button type="button" class="rd-b rd-shelf" title="Kitaplığa dön">❮ Kitaplık</button><button type="button" class="rd-b rd-toc" title="İçindekiler">İçindekiler</button>' +
+    '<div class="lib-flash2" aria-hidden="true"></div><nav class="rd-nav"><button type="button" class="rd-b rd-shelf" title="Kitaplığa dön">❮ Kitaplık</button><button type="button" class="rd-b rd-toc" title="İçindekiler">İçindekiler</button>' +
     '<button type="button" class="rd-b rd-res" hidden></button>' +
     '<span class="rd-sp"></span><button type="button" class="rd-ar rd-prev" aria-label="Önceki sayfa (←)">‹</button>' +
     '<input type="range" class="rd-rng" min="0" max="1" value="0" aria-label="Sayfa"><span class="rd-pg"></span>' +
     '<button type="button" class="rd-ar rd-next" aria-label="Sonraki sayfa (→)">›</button></nav></div>';
   document.body.appendChild(el);
   L = {el:el, shelf:el.querySelector('.lib-shelf'), bg:el.querySelector('.lib-bg'), rain:el.querySelector('.lib-rain'), glow:el.querySelector('.lib-glow'), flash:el.querySelector('.lib-flash'),
-       bk:el.querySelector('.bk'), Lh:el.querySelector('.bk-L'), Rh:el.querySelector('.bk-R'), leaf:el.querySelector('.bk-leaf'), lf:el.querySelector('.lf-f'), lb:el.querySelector('.lf-b'),
+       bk:el.querySelector('.bk'), Lh:el.querySelector('.bk-L'), Rh:el.querySelector('.bk-R'), leaf:el.querySelector('.bk-leaf'),
        meas:el.querySelector('.bk-meas'), stage:el.querySelector('.rd-stage'), nav:el.querySelector('.rd-nav'), rng:el.querySelector('.rd-rng'), pg:el.querySelector('.rd-pg'), res:el.querySelector('.rd-res'),
-       snd:el.querySelector('.lib-snd')};
+       snd:el.querySelector('.lib-snd'), dust:el.querySelector('.lib-dust'), flash2:el.querySelector('.lib-flash2')};
   // shelf
   L.shelf.innerHTML = BOOKS.map(function(b){
     return '<button type="button" class="lb-book' + (b.enc ? ' lb-enc' : '') + '" data-b="' + b.id + '" role="listitem" aria-label="' + esc(b.title) + ' kitabını aç">' +
@@ -469,7 +491,10 @@ function sceneLayout(){
   L.el.style.setProperty('--wx', (a[0] + b[0]) / 2 + 'px'); L.el.style.setProperty('--wy', (a[1] + b[1]) / 2 + 'px');
   fx.drops = []; var n = Math.round(w * h / 2600);
   for (var i = 0; i < Math.min(260, n); i++) fx.drops.push({x:Math.random() * w, y:Math.random() * h, l:8 + Math.random() * 22, v:420 + Math.random() * 520, o:0.08 + Math.random() * 0.22});
-  fx.w = w; fx.h = h;
+  fx.w = w; fx.h = h; fx.cx = c[0]; fx.cy = c[1];
+  var dc = L.dust, dd = Math.min(1.25, window.devicePixelRatio || 1); dc.width = Math.round(innerWidth * dd); dc.height = Math.round(innerHeight * dd); fx.dd = dd;
+  fx.motes = []; var nm = innerWidth < 700 ? 26 : 48;
+  for (var m = 0; m < nm; m++) fx.motes.push({x:Math.random() * innerWidth, y:Math.random() * innerHeight, r:0.5 + Math.random() * 1.5, vx:(Math.random() - 0.5) * 6, vy:-2 - Math.random() * 6, ph:Math.random() * 6.28});
 }
 function sceneLoop(t){
   if (!fx.on) return;
@@ -478,6 +503,17 @@ function sceneLoop(t){
   // candle flicker (layered sines + a little noise)
   var s = t / 1000, f = 0.86 + 0.07 * Math.sin(s * 7.1) + 0.04 * Math.sin(s * 13.7 + 1.3) + 0.03 * Math.sin(s * 23.1 + 0.4) + (Math.random() - 0.5) * 0.04;
   L.el.style.setProperty('--fl', f.toFixed(3));
+  L.el.style.setProperty('--lx', (-10 + (f - 0.86) * 60).toFixed(1) + '%'); L.el.style.setProperty('--ly', (28 + Math.sin(s * 2.3) * 2.5).toFixed(1) + '%');
+  // dust motes drifting through the candle light (brighter near the flame)
+  var dx = L.dust.getContext('2d'), q = fx.dd; dx.setTransform(q, 0, 0, q, 0, 0); dx.clearRect(0, 0, innerWidth, innerHeight);
+  for (var m = 0; m < fx.motes.length; m++){
+    var o = fx.motes[m]; o.x += (o.vx + Math.sin(s * 0.7 + o.ph) * 4) * dt; o.y += o.vy * dt;
+    if (o.y < -10){ o.y = innerHeight + 10; o.x = Math.random() * innerWidth; } if (o.x < -10) o.x = innerWidth + 10; else if (o.x > innerWidth + 10) o.x = -10;
+    var dist = Math.hypot(o.x - fx.cx, o.y - fx.cy), near = Math.max(0, 1 - dist / (innerWidth * 0.55));
+    var al = (0.05 + near * 0.45) * (0.6 + 0.4 * Math.sin(s * 1.3 + o.ph)) * f;
+    if (al < 0.02) continue;
+    dx.fillStyle = 'rgba(255,214,150,' + al.toFixed(3) + ')'; dx.beginPath(); dx.arc(o.x, o.y, o.r, 0, 6.283); dx.fill();
+  }
   // rain on the window glass
   var ctx = L.rain.getContext('2d'), d = fx.dpr; ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, fx.w, fx.h);
   ctx.lineCap = 'round'; ctx.lineWidth = 1;
@@ -492,19 +528,23 @@ function scheduleFlash(){
   fx.flashT = setTimeout(function(){
     if (!fx.on) return;
     if (!RM){
-      var fl = L.flash; fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+      [L.flash, L.flash2].forEach(function(fl){ fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); });
       if (sndOn()) setTimeout(function(){ if (fx.on) Sfx.thunder(level() * 0.9); }, 700 + Math.random() * 1700);
     }
     scheduleFlash();
   }, 11000 + Math.random() * 22000);
 }
+function scheduleCrackle(){
+  clearTimeout(fx.crT);
+  fx.crT = setTimeout(function(){ if (!fx.on) return; if (sndOn()) Sfx.crackle(level()); scheduleCrackle(); }, 2600 + Math.random() * 6500);
+}
 function sceneStart(){
   sceneLayout(); fx.on = true; fx.t = 0;
-  if (lite()){ L.el.style.setProperty('--fl', '0.9'); var ctx = L.rain.getContext('2d'); ctx.clearRect(0, 0, L.rain.width, L.rain.height); }
+  if (lite()){ L.el.style.setProperty('--fl', '0.9'); var ctx = L.rain.getContext('2d'); ctx.clearRect(0, 0, L.rain.width, L.rain.height); L.dust.getContext('2d').clearRect(0, 0, L.dust.width, L.dust.height); }
   else fx.raf = requestAnimationFrame(sceneLoop);
-  fx.flashT = setTimeout(scheduleFlash, 2500);
+  fx.flashT = setTimeout(scheduleFlash, 2500); scheduleCrackle();
 }
-function sceneStop(){ fx.on = false; cancelAnimationFrame(fx.raf); clearTimeout(fx.flashT); }
+function sceneStop(){ fx.on = false; cancelAnimationFrame(fx.raf); clearTimeout(fx.flashT); clearTimeout(fx.crT); }
 
 // sound: own switch (default follows the site's ambience switch), level = the site's ambience slider
 function sndPref(){ var v = store('ulv-lib-snd'); return v == null ? null : !!v; }
@@ -562,7 +602,8 @@ function face(i){
 function backside(){ return '<div class="fc pg pg-backside"></div>'; }
 function kMax(){ return R.mode === 'd' ? R.F / 2 : R.F - 1; }
 function shiftOf(k){ if (R.mode !== 'd') return 0; return k === 0 ? -R.pw / 2 : (k === kMax() ? R.pw / 2 : 0); }
-function setShift(x){ L.bk.style.transform = 'translateX(' + x.toFixed(1) + 'px)'; }
+function tilt(){ return lite() ? 0 : (R.mode === 's' ? 4 : 10); }
+function setShift(x){ L.bk.style.transform = 'translateX(' + x.toFixed(1) + 'px) rotateX(' + tilt() + 'deg)'; }
 function renderStatic(){
   var k = R.k;
   if (R.mode === 'd'){ L.Lh.innerHTML = face(2 * k - 1); L.Rh.innerHTML = face(2 * k); }
@@ -576,6 +617,11 @@ function caseState(k){
   var fr = d ? (km - k) / km : (km - k) / km;
   L.bk.style.setProperty('--sr', (openR ? Math.max(1, fr * 12) : 0).toFixed(1) + 'px');
   L.bk.style.setProperty('--sl', (openL ? Math.max(1, (1 - fr) * 12) : 0).toFixed(1) + 'px');
+  // visible page-block thickness under each open half (seen thanks to the slight tilt): grows/shrinks with progress
+  function edges(n, sx){ var a = []; for (var j = 1; j <= n; j++) a.push((sx * j * 0.25).toFixed(2) + 'px ' + j + 'px 0 ' + (j % 2 ? '#e8d9b6' : '#bba67d'));
+    a.push('0 ' + (n + 3) + 'px 10px rgba(0,0,0,.45)'); return a.join(','); }
+  var nr = openR ? Math.max(1, Math.round(fr * 7)) : 0, nl = openL ? Math.max(1, Math.round((1 - fr) * 7)) : 0;
+  L.Rh.style.boxShadow = nr ? edges(nr, 1) : ''; L.Lh.style.boxShadow = nl ? edges(nl, -1) : '';
 }
 function curPageNums(){
   if (R.mode === 'd'){ var a = 2 * R.k - 2, b = 2 * R.k - 1; return [a, b]; }
@@ -594,8 +640,9 @@ function preload(){
 }
 function layout(){
   var W = innerWidth, H = innerHeight, top = W < 700 ? 54 : 62, bot = W < 700 ? 104 : 70;
-  var avH = H - top - bot - 16, avW = W - (W < 700 ? 20 : 90), ratio = 0.7;
-  var ph = Math.min(avH, 940), pw = ph * ratio, mode = 'd';
+  // on roomy screens leave a margin so the candlelit desk and stormy window stay visible around the book
+  var roomy = W >= 1000 && H >= 640, avH = (H - top - bot - 16) * (roomy ? 0.93 : 1), avW = W - (W < 700 ? 20 : roomy ? Math.min(360, W * 0.2) : 90), ratio = 0.7;
+  var ph = Math.min(avH, 900), pw = ph * ratio, mode = 'd';
   if (pw * 2 > avW){ pw = avW / 2; ph = pw / ratio; }
   if (pw < 330){ mode = 's'; pw = Math.min(avW, avH * 0.72, 560); ph = Math.min(avH, pw / 0.64); }
   pw = Math.floor(pw); ph = Math.floor(ph);
@@ -660,7 +707,7 @@ function closeBook(quick){
   if (R.flip) endFlip(true);
   savePos();
   L.el.classList.remove('reading');
-  R.b = null; L.Lh.innerHTML = L.Rh.innerHTML = ''; L.leaf.style.display = 'none';
+  R.b = null; L.Lh.innerHTML = L.Rh.innerHTML = ''; L.leaf.style.display = 'none'; L.leaf.innerHTML = '';
   if (!quick){ var f = L.shelf.querySelector('.lb-book'); if (f) f.focus({preventScroll:true}); }
 }
 function savePos(){
@@ -671,34 +718,62 @@ function savePos(){
 
 // ---- page flipping (one 3D leaf; front/back faces filled for any target spread, so TOC jumps flip too)
 function ease(p){ return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
+// The turning leaf is a chain of N vertical strips (each a clipped copy of the front page and of the real
+// back page). Chained rotateY gives a true curved bend; every face is backface-hidden AND explicitly hidden
+// past 90°, so mirrored text can never show (t204 fix: the old leaf had a CSS filter, which flattens 3D).
+function stripChain(fh, bh, N){
+  var pw = R.pw, w = pw / N, h = '';
+  fh = fh.replace(/loading="lazy"/g, 'loading="eager"'); bh = bh.replace(/loading="lazy"/g, 'loading="eager"');
+  for (var i = 0; i < N; i++){
+    h += '<div class="sg" style="width:' + (w + (i < N - 1 ? 1 : 0)).toFixed(2) + 'px;left:' + (i ? w.toFixed(2) : 0) + 'px">' +
+      '<div class="sf sf-f"><div class="si" style="left:' + (-i * w).toFixed(2) + 'px">' + fh + '</div><i class="ssh"></i></div>' +
+      '<div class="sf sf-b"><div class="si" style="left:' + (-(pw - (i + 1) * w - (i < N - 1 ? 1 : 0))).toFixed(2) + 'px">' + bh + '</div><i class="ssh"></i></div>';
+  }
+  for (var j = 0; j < N; j++) h += '</div>';
+  return h;
+}
 function startFlip(t){
   var k = R.k, km = kMax(); t = Math.max(0, Math.min(km, t));
   if (t === k) return null;
-  var fwd = t > k, d = R.mode === 'd';
+  var fwd = t > k, d = R.mode === 'd', fh, bh;
   if (d){
-    if (fwd){ L.lf.innerHTML = face(2 * k); L.lb.innerHTML = face(2 * t - 1); L.Rh.innerHTML = face(2 * t); }
-    else { L.lf.innerHTML = face(2 * t); L.lb.innerHTML = face(2 * k - 1); L.Lh.innerHTML = face(2 * t - 1); }
+    if (fwd){ fh = face(2 * k); bh = face(2 * t - 1); L.Rh.innerHTML = face(2 * t); }
+    else { fh = face(2 * t); bh = face(2 * k - 1); L.Lh.innerHTML = face(2 * t - 1); }
   } else {
-    if (fwd){ L.lf.innerHTML = face(k); L.lb.innerHTML = backside(); L.Rh.innerHTML = face(t); }
-    else { L.lf.innerHTML = face(t); L.lb.innerHTML = backside(); }
+    if (fwd){ fh = face(k); bh = backside(); L.Rh.innerHTML = face(t); }
+    else { fh = face(t); bh = backside(); }
   }
   var hard = d && ((fwd && k === 0) || (!fwd && t === 0) || (fwd && t === km) || (!fwd && k === km));
+  var N = hard || RM ? 1 : (lite() ? 4 : (R.mode === 's' || R.pw < 420 ? 6 : 10));
   L.leaf.classList.toggle('hard', hard);
+  L.leaf.innerHTML = stripChain(fh, bh, N);
   L.leaf.style.display = 'block';
-  R.flip = {t:t, fwd:fwd, p:0, s0:shiftOf(k), s1:shiftOf(t), raf:0};
+  var segs = Array.prototype.slice.call(L.leaf.querySelectorAll('.sg'));
+  R.flip = {t:t, fwd:fwd, p:0, s0:shiftOf(k), s1:shiftOf(t), raf:0, N:N,
+    segs:segs.map(function(g){ return {g:g, f:g.children[0], b:g.children[1], vis:null}; })};
+  caseState(fwd ? k : t, true);
   setP(0);
   return R.flip;
 }
 function setP(p){
   var f = R.flip; if (!f) return; f.p = p;
-  var a = f.fwd ? -180 * p : -180 * (1 - p), lift = Math.sin(p * Math.PI);
-  // rotateX/skew: the free edge of the leaf lifts and bows a little (curl feel), strongest mid-turn
-  L.leaf.style.transform = 'rotateY(' + a.toFixed(2) + 'deg) rotateX(' + (lift * 1.8).toFixed(2) + 'deg) skewY(' + (lift * (f.fwd ? -1.1 : 1.1)).toFixed(2) + 'deg) translateZ(' + (lift * 8).toFixed(2) + 'px)';
-  L.leaf.style.setProperty('--sw', ((f.fwd ? 1 - p : p) * 100).toFixed(1) + '%');
-  L.leaf.style.setProperty('--sh', lift.toFixed(3));
+  var lift = Math.sin(p * Math.PI), N = f.N, base = f.fwd ? -180 * p : -180 * (1 - p);
+  // the leading (free) edge runs ahead of the spine side: up to ~70° of bend across the page mid-turn
+  var dl = N > 1 ? (f.fwd ? -1 : 1) * (70 * lift) / N : 0;
+  var r0 = Math.min(0, Math.max(-180, base - (N - 1) / 2 * dl));
+  for (var i = 0; i < N; i++){
+    var sg = f.segs[i], phi = r0 + i * dl;
+    phi = Math.max(-180, Math.min(0, phi));
+    var rot = i ? dl : r0;
+    sg.g.style.transform = 'rotateY(' + rot.toFixed(2) + 'deg)' + (i ? '' : ' translateZ(' + (lift * 10).toFixed(1) + 'px)');
+    // light from the candle (left, front): faces turned edge-on / away darken, a soft sheen near 30–60°
+    var c = Math.cos(phi * Math.PI / 180), dark = (1 - Math.abs(c)) * 0.55, sheen = Math.max(0, Math.sin(Math.abs(phi) * Math.PI / 90)) * 0.08 * lift;
+    sg.g.style.setProperty('--d', dark.toFixed(3)); sg.g.style.setProperty('--sh2', sheen.toFixed(3));
+    var back = phi < -90;
+    if (sg.vis !== back){ sg.vis = back; sg.f.style.visibility = back ? 'hidden' : 'visible'; sg.b.style.visibility = back ? 'visible' : 'hidden'; }
+  }
   L.bk.style.setProperty('--fsh', lift.toFixed(3));
-  if (R.mode === 's') L.leaf.style.opacity = (f.fwd ? (p > 0.55 ? 1 - (p - 0.55) / 0.45 : 1) : (p < 0.45 ? p / 0.45 : 1)).toFixed(3);
-  else L.leaf.style.opacity = '';
+  L.leaf.style.setProperty('--op', R.mode === 's' ? (f.fwd ? (p > 0.55 ? 1 - (p - 0.55) / 0.45 : 1) : (p < 0.45 ? p / 0.45 : 1)).toFixed(3) : '1');
   setShift(f.s0 + (f.s1 - f.s0) * ease(p));
 }
 function animP(to, dur, done){
@@ -716,14 +791,14 @@ function endFlip(commit){
   var f = R.flip; if (!f) return; cancelAnimationFrame(f.raf);
   R.flip = null;
   if (commit !== false) R.k = f.t;
-  L.leaf.style.display = 'none'; L.leaf.style.transform = ''; L.bk.style.setProperty('--fsh', 0);
+  L.leaf.style.display = 'none'; L.leaf.innerHTML = ''; L.bk.style.setProperty('--fsh', 0);
   renderStatic(); savePos();
 }
 function flipTo(t, dur){
   if (!R.b) return;
   if (R.flip) endFlip(true);
   var f = startFlip(t); if (!f) return;
-  if (sndOn()){ var hard = L.leaf.classList.contains('hard'); hard ? Sfx.thump(level() * 0.7) : Sfx.paper(level() * 0.8, 0.36); }
+  if (sndOn()){ var hard = L.leaf.classList.contains('hard'); hard ? Sfx.thump(level() * 0.7) : Sfx.paper(level() * 0.8, 0.44); }
   var far = Math.abs(t - R.k) > 1;
   animP(1, dur || (L.leaf.classList.contains('hard') ? 950 : far ? 820 : 720), function(){ endFlip(true); });
 }
