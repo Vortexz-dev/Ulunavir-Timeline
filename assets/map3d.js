@@ -683,7 +683,8 @@ function buildBuildings(buf){
   MAT.bldF = lodPatch(new THREE.MeshLambertMaterial({map: MAT.flat}), false);
   for (const b of L){
     const bb = MODELS[b.m].bb; let y = Math.min(yAt(b.x, b.z), yAt(b.x + .1, b.z + .1), yAt(b.x - .1, b.z - .1)) - .01;
-    if (b.m === 'wall_straight' || b.m === 'wall_straight_gate') y = yAt(b.x, b.z) - .06 * b.s * 5;
+    if (b.m === 'wall_straight' || b.m === 'wall_straight_gate' || b.m.startsWith('gw_wall') || b.m === 'gw_gate2') y = yAt(b.x, b.z) - .06 * b.s * 5;
+    else if (b.m.startsWith('gw_')) y = Math.min(y, yAt(b.x + .25 * b.s, b.z - .25 * b.s), yAt(b.x - .25 * b.s, b.z + .25 * b.s));   // t200 Balahnur fortifications sit on their lowest corner (base is sunk in the model)
     if (b.m === 'pier' || b.m === 'dock') y = Math.max(.012, Math.min(y, .05));
     if (b.m.startsWith('rk_') || b.m.startsWith('st_')) y -= .04 * b.s;
     b.y = y; b.top = y + bb[4] * b.s;
@@ -701,7 +702,7 @@ function buildBuildings(buf){
   let k = 0;
   for (const b of L){
     const bb = MODELS[b.m].bb, w = (bb[3] - bb[0]) * b.s * .85, d = (bb[5] - bb[2]) * b.s * .85, h = (bb[4] - bb[1]) * b.s;
-    const tall = h > Math.max(w, d) * 1.6, wall = b.m.startsWith('wall');
+    const tall = h > Math.max(w, d) * 1.6, wall = b.m.startsWith('wall') || b.m.startsWith('gw_wall');
     e.set(0, b.r, 0); q.setFromEuler(e);
     const monu = (b.f & 4) || b.s >= .9 || /^(rk_|st_|pier|dock|flag)/.test(b.m); v.set(b.x, b.y, b.z); sc.set(w, wall ? h : tall ? h * .85 : h * .58, d); if (monu) sc.set(0, 0, 0); m4.compose(v, q, sc); wm.setMatrixAt(k, m4);
     const pal = b.v === 1 && b.p === 0 ? DWC : WALLC[b.p] || WALLC[0];
