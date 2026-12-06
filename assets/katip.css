@@ -72,3 +72,13 @@ body.fx-lite .kp-b.kp-ink{box-shadow:0 1px 3px #6b4a2022}
 .kp-rel{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin-top:8px;padding-top:6px;border-top:1px dashed #b58a3c88}
 .kp-rel>span{font:700 10px Cinzel,serif;letter-spacing:.1em;text-transform:uppercase;color:#7a4a1a;margin-right:4px}
 .kp-panel[hidden]{display:none}   /* t124: the invisible closed panel was catching clicks/taps over the cards */
+/* t200: voice + riddle buttons, map-place links, riddle clues */
+.kp-head .kp-voice .kp-v-on{display:none}
+.kp-head .kp-voice.on .kp-v-on{display:inline}
+.kp-head .kp-voice.on .kp-v-off{display:none}
+.kp-head .kp-voice.on,.kp-head .kp-riddle.on{background:#e2b45a3a;border-color:#e2b45a88;color:#ffe6a8}
+.kp-head .kp-riddle.on svg{animation:kpSand 2.4s ease-in-out infinite}
+@keyframes kpSand{0%,70%{transform:rotate(0)}85%,100%{transform:rotate(180deg)}}
+.kp-b .kp-q{margin:6px 0;padding:6px 10px;border-left:3px solid #b58a3c;background:#b58a3c14;border-radius:0 8px 8px 0;font-style:italic;color:#4a2c10}
+.kp-link.kp-l-yer i{color:#2f6b5a}
+@media (prefers-reduced-motion:reduce){.kp-head .kp-riddle.on svg{animation:none}}

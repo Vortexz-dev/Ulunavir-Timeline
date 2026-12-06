@@ -22,6 +22,7 @@ function toks(s){
 }
 var KB = null, KBP = null;
 function loadKB(){
+  loadPlaces();
   if (KBP) return KBP;
   KBP = fetch(KB_URL, {cache:'no-cache'}).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(d){
     var N = d.chunks.length, df = {}, tot = 0, ent = {};
@@ -79,10 +80,20 @@ function esc(s){ return s.replace(/[&<>"']/g, function(c){ return {'&':'&amp;','
 function fmt(s){ return esc(s).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<i>$2</i>'); }
 // deep links [[kart:ID|Başlık]] / [[tag:slug|Ad]] -> buttons; ids that do not exist on the site are dropped (label kept as text)
 var LSEEN = {}, LN = 0;   // per message: each target linked once, at most 6 buttons
-var LINK = /\[\[\s*(kart|tag)\s*:\s*([^|\]]{1,80}?)\s*(?:\|([^\]]{1,120}))?\]\]|⟦\s*(kart|tag)\s*:\s*([^⟧|]{1,80}?)\s*⟧/gi;
+var LINK = /\[\[\s*(kart|tag|yer)\s*:\s*([^|\]]{1,80}?)\s*(?:\|([^\]]{1,120}))?\]\]|⟦\s*(kart|tag|yer)\s*:\s*([^⟧|]{1,80}?)\s*⟧/gi;
+// t200: map places (assets/map/places.json) for [[yer:id|Ad]] links -> opens the map at that place
+var PLACES = null;
+function loadPlaces(){ if (PLACES) return; PLACES = {}; fetch('assets/map/places.json', {cache:'no-cache'}).then(function(r){ return r.ok ? r.json() : []; }).then(function(a){ if (a && !Array.isArray(a)) a = a.places; (a || []).forEach(function(p){ if (p && p.id) PLACES[p.id] = p; }); }).catch(function(){}); }
+function placeOf(id){ if (!PLACES) return null; id = String(id).trim(); if (PLACES[id]) return PLACES[id]; var f = fold(id).replace(/[^a-z0-9]+/g, ''); for (var k in PLACES){ var p = PLACES[k]; if (fold(p.name).replace(/[^a-z0-9]+/g, '') === f) return p; } return null; }
 function linkHTML(kind, id, label){
   var N = window.__ulvNav, D = window.TIMELINE, TI = window.TAGINFO || {};
   kind = String(kind).toLowerCase();
+  if (kind === 'yer'){
+    var p = placeOf(id);
+    if (!p || LSEEN['y' + p.id] || LN >= 6) return label ? fmt(label) : (p ? esc(p.name) : '');
+    LSEEN['y' + p.id] = 1; LN++;
+    return '<button type="button" class="kp-link kp-l-yer" data-yer="' + esc(p.id) + '" title="Haritada göster: ' + esc(p.name) + '"><i aria-hidden="true">⚲</i>' + esc(label || p.name) + '</button>';
+  }
   if (kind === 'kart'){
     var o = parseFloat(String(id).replace(',', '.')), e = null; if (D) for (var i = 0; i < D.events.length; i++) if (D.events[i].o === o){ e = D.events[i]; break; }   // fractional card ids (155.6) must not be truncated
     if (!e || LSEEN['k' + o] || LN >= 6) return label ? fmt(label) : '';
@@ -102,7 +113,7 @@ function inline(s){
 }
 function md(src){
   LSEEN = {}; LN = 0;
-  src = src.replace(/\[\[[^\]\n]*\]?$/, '').replace(/⟦[^⟧\n]*$/, '').replace(/⟦(?!\s*(?:kart|tag)\s*:)[^⟧\n]*⟧\s?/gi, '');   // hide a link still being typed; ⟦kart:N⟧ markers become links, other raw markers are hidden
+  src = src.replace(/\[\[[^\]\n]*\]?$/, '').replace(/⟦[^⟧\n]*$/, '').replace(/⟦(?!\s*(?:kart|tag|yer)\s*:)[^⟧\n]*⟧\s?/gi, '');   // hide a link still being typed; ⟦kart:N⟧ markers become links, other raw markers are hidden
   var lines = src.replace(/\r/g,'').split('\n'), html = '', list = null, para = [];
   function flushP(){ if (para.length){ html += '<p>' + para.map(inline).join('<br>') + '</p>'; para = []; } }
   function flushL(){ if (list){ html += '</' + list + '>'; list = null; } }
@@ -111,6 +122,7 @@ function md(src){
     if (/^\s*$/.test(l)){ flushP(); flushL(); return; }
     if ((m = l.match(/^\s*[-*•]\s+(.*)/))){ flushP(); if (list !== 'ul'){ flushL(); html += '<ul>'; list = 'ul'; } html += '<li>' + inline(m[1]) + '</li>'; return; }
     if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))){ flushP(); if (list !== 'ol'){ flushL(); html += '<ol>'; list = 'ol'; } html += '<li>' + inline(m[1]) + '</li>'; return; }
+    if ((m = l.match(/^\s*>\s?(.*)/))){ flushP(); flushL(); html += '<blockquote class="kp-q">' + inline(m[1]) + '</blockquote>'; return; }
     if ((m = l.match(/^\s*#{1,4}\s+(.*)/))){ flushP(); flushL(); html += '<p><b>' + inline(m[1]) + '</b></p>'; return; }
     if (/^\s*[—–-]{1,2}\s*(Defter|Kumlarda)/i.test(l)){ flushP(); flushL(); html += '<p class="kp-cite">' + inline(l.trim()) + '</p>'; return; }
     flushL(); para.push(l);
@@ -121,8 +133,8 @@ function md(src){
 
 // ---------------------------------------------------------------- state
 var st = {msgs:[]};
-try { var sv = JSON.parse(localStorage.getItem(STORE) || 'null'); if (sv && Array.isArray(sv.msgs)) st.msgs = sv.msgs.filter(function(m){ return m && (m.r==='u'||m.r==='m') && typeof m.t==='string'; }).slice(-60); } catch(e){}
-function save(){ try { localStorage.setItem(STORE, JSON.stringify({msgs: st.msgs.slice(-60)})); } catch(e){} }
+try { var sv = JSON.parse(localStorage.getItem(STORE) || 'null'); if (sv && Array.isArray(sv.msgs)) st.msgs = sv.msgs.filter(function(m){ return m && (m.r==='u'||m.r==='m') && typeof m.t==='string'; }).slice(-60); if (sv && sv.rd) st.rd = sv.rd; } catch(e){}
+function save(){ try { localStorage.setItem(STORE, JSON.stringify({msgs: st.msgs.slice(-60), rd: st.rd || null})); } catch(e){} }
 
 // ---------------------------------------------------------------- DOM
 var lite = function(){ return document.body.classList.contains('fx-lite') || matchMedia('(prefers-reduced-motion: reduce)').matches; };
@@ -136,6 +148,8 @@ panel.setAttribute('role','dialog'); panel.setAttribute('aria-label','Kâtip Pir
 panel.innerHTML =
   '<header class="kp-head"><img class="kp-hav" src="' + AV + '" alt="" width="34" height="34">' +
   '<div class="kp-ht"><b>Kâtip Pirdevis</b><span>Güney çölünün ölümsüz kâtibi</span></div>' +
+  '<button type="button" class="kp-riddle" title="Kumlardan bir sır — günün bilmecesi" aria-label="Günün bilmecesi"><svg viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M10 18.5h4l-2-2z" fill="currentColor"/></svg></button>' +
+  '<button type="button" class="kp-voice" title="Pirdevis’in sesi (kapalı)" aria-label="Sesli okuma" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path class="kp-v-on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="kp-v-off" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>' +
   '<button type="button" class="kp-new" title="Yeni sayfa (sohbeti temizle)" aria-label="Yeni sayfa"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M14 3v5h5 M12 11v6 M9 14h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>' +
   '<button type="button" class="kp-min" title="Küçült" aria-label="Küçült"><svg viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header>' +
   '<div class="kp-log" aria-live="polite"></div>' +
@@ -214,7 +228,7 @@ function Writer(el){
 }
 
 function history(){
-  return st.msgs.slice(-SEND_TURNS).map(function(m){ return {r:m.r, t:m.t.slice(0, 900)}; });
+  return st.msgs.filter(function(m){ return !m.x; }).slice(-SEND_TURNS).map(function(m){ return {r:m.r, t:m.t.slice(0, 900)}; });
 }
 function ask(q){
   if (busy) return;
@@ -222,7 +236,7 @@ function ask(q){
   if (q.length > MAXQ){ bubble('m', errText('long'), true); return; }
   busy = true; sendB.disabled = true;
   var hist = history();
-  var prevU = null; for (var i = st.msgs.length - 1; i >= 0; i--) if (st.msgs[i].r === 'u'){ prevU = st.msgs[i].t; break; }
+  var prevU = null; for (var i = st.msgs.length - 1; i >= 0; i--) if (st.msgs[i].r === 'u' && !st.msgs[i].x){ prevU = st.msgs[i].t; break; }
   st.msgs.push({r:'u', t:q}); save(); bubble('u', q, true);
   var ty = typing();
   loadKB().catch(function(){ return null; }).then(function(){
@@ -238,7 +252,7 @@ function ask(q){
         var t = wr.text().trim();
         if (t){ var m0 = {r:'m', t:t};
           if (!/\[\[\s*kart\s*:|⟦\s*kart\s*:/i.test(t) || !b.querySelector('.kp-l-kart')){ var rel = relatedCards(lastIds, t); if (rel.length){ m0.rel = rel; b.insertAdjacentHTML('beforeend', relHTML(rel)); scroll(); } }
-          st.msgs.push(m0); save(); }
+          st.msgs.push(m0); save(); Voice.say(t); }
         else { b.innerHTML = md(errText(failed ? 'x' : 'x')); }
         busy = false; sendB.disabled = false;
       });
@@ -264,6 +278,119 @@ function ask(q){
   });
 }
 
+
+// ---------------------------------------------------------------- t200: voice (browser SpeechSynthesis, off by default)
+var Voice = (function(){
+  var S = window.speechSynthesis, ok = !!(S && window.SpeechSynthesisUtterance), KEY = 'ulv-katip-voice', on = false, vb = panel.querySelector('.kp-voice');
+  try { on = ok && localStorage.getItem(KEY) === '1'; } catch(e){}
+  function voice(){
+    var vs = S.getVoices() || [], tr = vs.filter(function(v){ return /^tr(\b|[-_])/i.test(v.lang); });
+    var male = tr.filter(function(v){ return /tolga|cem|ahmet|emre|male|erkek/i.test(v.name); });
+    return male[0] || tr.filter(function(v){ return /google|microsoft|natural|online/i.test(v.name); })[0] || tr[0] || null;
+  }
+  function plain(t){
+    return String(t).replace(/\[\[\s*(?:kart|tag|yer)\s*:[^|\]]*\|([^\]]*)\]\]/gi, '$1').replace(/\[\[[^\]]*\]\]|⟦[^⟧]*⟧/g, '')
+      .split('\n').filter(function(l){ return !/^\s*[—–-]{1,2}\s*(Defter|Kumlarda)/i.test(l); }).join('\n')
+      .replace(/[*_#>`▒]+/g, ' ').replace(/^\s*[-•]\s+/gm, '').replace(/\s+/g, ' ').trim();
+  }
+  function parts(t){   // Chrome stops long utterances; speak sentence groups of <= ~220 chars
+    var out = [], cur = ''; (t.match(/[^.!?…]+[.!?…]*["”’]?\s*/g) || [t]).forEach(function(x){ if ((cur + x).length > 220 && cur){ out.push(cur); cur = ''; } cur += x; });
+    if (cur.trim()) out.push(cur); return out;
+  }
+  function say(t){
+    if (!ok || !on) return; t = plain(t); if (!t) return;
+    S.cancel(); var v = voice();
+    parts(t).forEach(function(x){ var u = new SpeechSynthesisUtterance(x.trim()); u.lang = v ? v.lang : 'tr-TR'; if (v) u.voice = v; u.pitch = 0.45; u.rate = 0.82; u.volume = 1; S.speak(u); });
+  }
+  function stop(){ if (ok) try { S.cancel(); } catch(e){} }
+  function sync(){ if (!vb) return; vb.setAttribute('aria-pressed', on ? 'true' : 'false'); vb.classList.toggle('on', on); vb.title = 'Pirdevis’in sesi (' + (on ? 'açık' : 'kapalı') + ')'; }
+  if (!ok){ if (vb) vb.hidden = true; }
+  else {
+    if (S.onvoiceschanged !== undefined) S.addEventListener ? S.addEventListener('voiceschanged', function(){}) : 0;
+    vb.addEventListener('click', function(){ on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch(e){} sync(); if (on) say('Sesim artık kumlardan yükselecek, ölümlü.'); else stop(); });
+    sync();
+  }
+  addEventListener('pagehide', stop);
+  return {say: say, stop: stop, on: function(){ return on; }};
+})();
+
+// ---------------------------------------------------------------- t200: "Kumlardan bir sır" — daily riddle, judged locally (no Gemini call)
+var Riddle = (function(){
+  var R = null, RP = null, cur = null, rb = panel.querySelector('.kp-riddle');
+  var GEN = {}; 'katip kâtip doktor prof kral kralice the of adasi madeni dagi cadisi bey bay lord sir buyuk kara kizil eski yeni ordu ordusu kilisesi sirketi loncasi ekibi savasi cagi budun elfleri iscileri imparatorlugu antik guney prens prenses kuzey bati dogu'.split(' ').forEach(function(w){ GEN[fold(w)] = 1; });
+  function load(){ if (!RP) RP = fetch('assets/katip/riddles.json', {cache:'no-cache'}).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(d){ R = d.r || []; return R; }); return RP; }
+  function today(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function dayIdx(ds){ return Math.floor(Date.parse(ds + 'T12:00:00Z') / 864e5); }
+  function norm(x){ return fold(x).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function lev(a, b){ if (Math.abs(a.length - b.length) > 2) return 9; var p = [], i, j; for (j = 0; j <= b.length; j++) p[j] = j;
+    for (i = 1; i <= a.length; i++){ var q = [i]; for (j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[b.length]; }
+  function near(a, b){ if (a === b) return true; var n = Math.min(a.length, b.length); return n >= 5 && lev(a, b) <= (n >= 8 ? 2 : 1); }
+  function match(g, r){
+    g = norm(g); if (!g) return false; var gt = g.split(' '), gj = g.replace(/ /g, '');
+    return [r.a].concat(r.al || []).some(function(c){
+      c = norm(c); if (!c) return false;
+      if (near(gj, c.replace(/ /g, ''))) return true;
+      return c.split(' ').some(function(w){ return w.length >= 4 && !GEN[w] && gt.some(function(x){ return near(x, w); }); });
+    });
+  }
+  function mk(t){ var m = {r:'m', t:t, x:1}; st.msgs.push(m); save(); bubble('m', t, true); Voice.say(t); }
+  function mku(t){ st.msgs.push({r:'u', t:t, x:1}); save(); bubble('u', t, true); }
+  function clueTxt(n){ return '> ' + cur.r.c[n]; }
+  function ph(on){ inp.placeholder = on ? 'Tahminini yaz… (“ipucu” ya da “pes”)' : 'Sorunu kumlara yaz…'; rb && rb.classList.toggle('on', !!on); }
+  function save2(){ st.rd = cur ? {d: cur.d, i: cur.i, n: cur.n, daily: cur.daily, tries: cur.tries} : (st.rd && st.rd.done ? st.rd : null); if (cur) st.rd.done = 0; save(); }
+  function finish(win){
+    var r = cur.r, link = '[[tag:' + r.s + '|' + r.a + ']]';
+    var rec = st.rdone || {}; try { rec = JSON.parse(localStorage.getItem('ulv-katip-riddle') || '{}'); } catch(e){}
+    if (cur.daily){ var y = rec.last && dayIdx(rec.last) === dayIdx(cur.d) - 1; rec.streak = win ? (y ? (rec.streak || 0) + 1 : 1) : 0; rec.last = cur.d; rec.day = cur.d; rec.won = win ? 1 : 0; try { localStorage.setItem('ulv-katip-riddle', JSON.stringify(rec)); } catch(e){} }
+    var s = win
+      ? ['Doğru bildin, ölümlü. Kumların gizlediği ad: **' + r.a + '**.', 'Gözün keskinmiş evlat; aradığın **' + r.a + '** idi.', 'Kumlar sana boyun eğdi bu kez: **' + r.a + '**.'][cur.tries % 3]
+      : 'Kumlar sırrını kendi söylesin öyleyse: aradığın **' + r.a + '** idi. Bir dahaki sefere, ölümlü.';
+    if (cur.daily && win && rec.streak > 1) s += ' ' + rec.streak + ' gündür sırlarımı çözüyorsun; nadir bir ölümlüsün.';
+    s += '\n' + link + (cur.daily ? '\nYarın kumlara yeni bir sır gömeceğim.' : '');
+    cur = null; st.rd = null; save(); ph(false); mk(s);
+  }
+  function start(){
+    load().then(function(){
+      if (!R.length) throw 0;
+      var d = today(), rec = {}; try { rec = JSON.parse(localStorage.getItem('ulv-katip-riddle') || '{}'); } catch(e){}
+      var daily = rec.day !== d, i = daily ? ((dayIdx(d) % R.length) + R.length) % R.length : Math.floor(Math.random() * R.length);
+      if (!daily && i === ((dayIdx(d) % R.length) + R.length) % R.length) i = (i + 1) % R.length;
+      cur = {d: d, i: i, r: R[i], n: 0, daily: daily, tries: 0}; save2(); ph(true);
+      mk((daily ? '**Kumlardan bir sır** · bugünün bilmecesi\n' : '**Kumlardan bir sır daha** · bugünkü sırrı zaten gördün; işte bir başkası\n') +
+         'Kumlara bir ' + cur.r.k + ' adı gömdüm, ölümlü. İlk iz:\n' + clueTxt(0) + '\nAdı yaz. “ipucu” dersen bir iz daha veririm, “pes” dersen sırrı açarım.');
+    }).catch(function(){ bubble('m', 'Kumlar bugün sırlarını saklıyor; az sonra yeniden dene, ölümlü.', true); });
+  }
+  function guess(q){
+    if (!cur) return false;
+    var t = q.trim(), f = norm(t);
+    if (/\?\s*$/.test(t) && f.split(' ').length > 3) return false;          // a real question -> normal Kâtip answer, riddle stays open
+    mku(t);
+    if (/^(pes|pes ediyorum|vazgec|vazgectim|cevap|cevabi soyle|bilmiyorum)$/.test(f)) { finish(false); return true; }
+    if (/^(ipucu|iz|bir iz|ipucu ver|baska ipucu|yardim)$/.test(f)){
+      if (cur.n + 1 < cur.r.c.length){ cur.n++; save2(); mk('Bir iz daha:\n' + clueTxt(cur.n)); }
+      else mk('Verebileceğim bütün izleri verdim, ölümlü. Ya adı söyle ya da “pes” de.');
+      return true;
+    }
+    cur.tries++;
+    if (match(t, cur.r)) { finish(true); return true; }
+    if (cur.n + 1 < cur.r.c.length){ cur.n++; save2(); mk(['Hayır. Kumlar başka bir ad fısıldıyor.', 'Yanıldın, evlat.', 'O değil, ölümlü.'][cur.tries % 3] + ' Bir iz daha:\n' + clueTxt(cur.n)); }
+    else if (cur.tries >= cur.r.c.length + 1) finish(false);
+    else { save2(); mk('O da değil. İzlerin hepsi önünde; son bir kez dene ya da “pes” de.'); }
+    return true;
+  }
+  function restore(){
+    var s0 = st.rd; if (!s0 || s0.done || s0.i == null) return;
+    load().then(function(){ var r = R[s0.i]; if (!r) { st.rd = null; save(); return; } cur = {d: s0.d, i: s0.i, r: r, n: s0.n || 0, daily: !!s0.daily, tries: s0.tries || 0}; ph(true); }).catch(function(){});
+  }
+  if (rb) rb.addEventListener('click', function(){
+    if (busy) return;
+    if (cur){ mk('Sır hâlâ kumlarda, ölümlü. Şu ana dek verdiğim izler:\n' + cur.r.c.slice(0, cur.n + 1).map(function(c){ return '> ' + c; }).join('\n')); return; }
+    start();
+  });
+  restore();
+  return {active: function(){ return !!cur; }, guess: guess, drop: function(){ cur = null; st.rd = null; ph(false); }, start: start, _match: match, _load: load};
+})();
+
 // ---------------------------------------------------------------- open / close
 var rendered = false, closeT = 0;
 function setOpen(o){
@@ -276,6 +403,7 @@ function setOpen(o){
     loadKB().catch(function(){});
     setTimeout(function(){ scroll(); if (matchMedia('(pointer:fine)').matches) inp.focus(); }, 60);
   } else {
+    Voice.stop();
     panel.classList.remove('on');
     closeT = setTimeout(function(){ panel.hidden = true; }, lite() ? 0 : 280);
   }
@@ -285,9 +413,9 @@ btn.addEventListener('pointerenter', function(){ loadKB().catch(function(){}); }
 panel.querySelector('.kp-min').addEventListener('click', function(){ setOpen(false); btn.focus(); });
 panel.querySelector('.kp-new').addEventListener('click', function(){
   if (busy) return;
-  st.msgs = []; save(); render(); inp.focus();
+  st.msgs = []; Riddle.drop(); save(); render(); Voice.stop(); inp.focus();
 });
-form.addEventListener('submit', function(ev){ ev.preventDefault(); var q = inp.value; if (!q.trim() || busy) return; inp.value = ''; grow(); ask(q); });
+form.addEventListener('submit', function(ev){ ev.preventDefault(); var q = inp.value; if (!q.trim() || busy) return; inp.value = ''; grow(); if (Riddle.active() && Riddle.guess(q)) return; ask(q); });
 inp.addEventListener('keydown', function(ev){
   if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', {cancelable:true})); }
 });
@@ -300,6 +428,7 @@ log.addEventListener('click', function(ev){
   ev.preventDefault();
   if (a.dataset.kart){ var small = innerWidth <= 860; if (small) setOpen(false); window.__ulvNav.card(+a.dataset.kart, {keepKatip: !small}); }
   else if (a.dataset.tag) window.__ulvNav.tag(a.dataset.tag, a);
+  else if (a.dataset.yer){ var p = placeOf(a.dataset.yer); if (p){ if (innerWidth <= 860) setOpen(false); window.__ulvNav.place(p); } }
 });
 // keep wheel/touch scrolling inside the log from scrolling the timeline
 log.addEventListener('wheel', function(ev){ ev.stopPropagation(); }, {passive:true});
@@ -320,5 +449,16 @@ place();
 addEventListener('resize', place); addEventListener('load', place);
 if (mpEl && window.MutationObserver) new MutationObserver(function(){ place(); setTimeout(place, 320); }).observe(mpEl, {attributes:true, attributeFilter:['class']});
 
-window.__katip = {open:function(){ setOpen(true); }, close:function(){ setOpen(false); }, ask:ask, retrieve:function(q, p){ return loadKB().then(function(){ return retrieve(q, p); }); }, _md:md};
+// t200: shareable deep links — #e239 (timeline card, fractional ids like #e239.5 too) and #yer-balahnur (map place)
+function deep(){
+  var h = decodeURIComponent(location.hash || ''), m, n = 0;
+  if ((m = /^#e(\d+(?:\.\d+)?)$/.exec(h))){ var o = parseFloat(m[1]);
+    (function go(){ var N = window.__ulvNav; if (N && N.hasCard(o) && document.querySelector('.ev[data-o="' + o + '"]')) N.card(o, {keepKatip: true}); else if (++n < 40) setTimeout(go, 150); })(); }
+  else if ((m = /^#yer[-:]([\w-]+)$/.exec(h))){ loadPlaces();
+    (function go(){ var p = placeOf(m[1]); if (p && window.__ulvNav && window.__ulvMap) window.__ulvNav.place(p); else if (++n < 40) setTimeout(go, 150); })(); }
+}
+if (document.readyState === 'complete') setTimeout(deep, 300); else addEventListener('load', function(){ setTimeout(deep, 300); });
+addEventListener('hashchange', deep);
+
+window.__katip = {open:function(){ setOpen(true); }, close:function(){ setOpen(false); }, ask:ask, riddle:Riddle, voice:Voice, retrieve:function(q, p){ return loadKB().then(function(){ return retrieve(q, p); }); }, _md:md};
 })();
