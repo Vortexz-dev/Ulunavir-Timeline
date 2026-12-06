@@ -1,0 +1,13 @@
+/* t200 #18: dokunmatik ekranlarda küçük düğmelere görünmez genişletilmiş dokunma alanı (görünüm / yerleşim değişmez) */
+@media (pointer:coarse),(max-width:860px){
+  .chips li,.fx-btn,.kp-head button,.sr-chip{position:relative}
+  .chips li::after,.fx-btn::after,.gnav::after,.kp-head button::after,.sr-chip::after{content:'';position:absolute;inset:-6px -4px}
+  .gnav::after{inset:-8px}
+  .kp-head button::after{inset:-8px -5px}
+  .chips{row-gap:8px}
+}
+@media (max-width:860px){
+  .lib-top .lib-ib{width:42px;height:42px}
+  .rd-b{min-height:34px}
+  .rd-ar{width:40px;height:40px}
+}

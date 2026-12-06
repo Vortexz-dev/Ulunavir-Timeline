@@ -222,8 +222,8 @@ function buildEnc(b){
 }
 
 // ------------------------------------------------------------------ pagination
-function imgHTML(m, bw, bh){
-  var s = Math.min(bw / m.w, (bh * m.maxf) / m.h), w = Math.max(40, Math.round(m.w * s)), h = Math.max(30, Math.round(m.h * s));
+function imgHTML(m, bw, bh, capH){
+  var s = Math.min(bw / m.w, (bh * m.maxf) / m.h, capH ? capH / m.h : 9), w = Math.max(40, Math.round(m.w * s)), h = Math.max(30, Math.round(m.h * s));
   return '<figure class="b-fig' + (m.cls ? ' ' + m.cls : '') + '"><img src="' + esc(m.src) + '" alt="" width="' + w + '" height="' + h + '" style="width:' + w + 'px;height:' + h + 'px" decoding="async">' +
     (m.cap ? '<figcaption>' + esc(m.cap) + '</figcaption>' : '') + '</figure>';
 }
@@ -235,15 +235,27 @@ function ixHTML(t, pg){
 }
 function paginate(blocks, meas, anchorsIn){
   var body = meas.querySelector('.pg-body'), BH = body.clientHeight, BW = body.clientWidth;
-  var pages = [], cur, anchors = {};
+  var pages = [], cur = null, anchors = {};
+  blocks.forEach(function(x){ x._sw = 0; });
   function fits(){ return body.scrollHeight <= BH + 1; }
-  function newPage(pcls){ cur = {h:[], sec:null, pcls:pcls || '', first:-1, keepStart:-1}; pages.push(cur); body.innerHTML = ''; }
+  function newPage(pcls, brk){ if (cur) cur.fill = usedH() / BH; cur = {h:[], sec:null, brk:!!brk, pcls:pcls || '', first:-1, keepStart:-1}; pages.push(cur); body.innerHTML = ''; }
   function htmlOf(b){
     if (b.img) return imgHTML(b.img, BW, BH);
     if (b.toc) return tocHTML(b.toc, anchorsIn ? (anchorsIn[b.toc.a] != null ? anchorsIn[b.toc.a] + 1 : '–') : null);
     if (b.ix) return ixHTML(b.ix, anchorsIn ? (anchorsIn[b.ix.a] != null ? anchorsIn[b.ix.a] + 1 : '–') : null);
     if (b.split) return b.split.o + esc(b.split.t) + b.split.c;
     return b.h;
+  }
+  function usedH(){ var l = body.lastElementChild; if (!l) return 0; var cs = getComputedStyle(l); return l.offsetTop + l.offsetHeight + (parseFloat(cs.marginBottom) || 0) - body.offsetTop; }
+  function shrinkImg(b, i){   // an image that does not fit whole: scale it into the room left on this page (not below ~25% of a page)
+    var room = BH - usedH() - 14 - (b.img.cap ? 26 : 0);
+    if (room < BH * 0.13) return false;
+    for (var tries = 0; tries < 4; tries++){
+      var h = imgHTML(b.img, BW, BH, room);
+      if (put(h, b, i)) return true;
+      room *= 0.88; if (room < BH * 0.12) return false;
+    }
+    return false;
   }
   function put(html, b, i){
     body.insertAdjacentHTML('beforeend', html);
@@ -254,11 +266,16 @@ function paginate(blocks, meas, anchorsIn){
   var keepRun = [];   // consecutive keep-with-next blocks at the end of the current page: [{i, html, b}]
   for (var i = 0; i < blocks.length; i++){
     var b = blocks[i];
-    if (b.brk && cur.h.length){ newPage(b.pcls); keepRun = []; }
+    if (b.brk && cur.h.length){ newPage(b.pcls, true); keepRun = []; }
     else if (b.pcls) cur.pcls = b.pcls;
     var html = htmlOf(b);
     if (put(html, b, i)){ if (b.keep) keepRun.push({i:i, html:html, b:b}); else keepRun = []; continue; }
     // does not fit on this page
+    if (b.img && cur.h.length && shrinkImg(b, i)){ keepRun = []; continue; }
+    // still no room for the picture: let the text that follows it fill this page first, picture goes on top of the next one
+    if (b.img && cur.h.length && !b._sw && blocks[i + 1] && blocks[i + 1].split && keepRun.length){
+      b._sw = 1; blocks[i] = blocks[i + 1]; blocks[i + 1] = b; i--; continue;
+    }
     if (b.split){
       var parts = sentences(b.split.t), lo = 0, hi = parts.length - 1, best = 0;
       while (lo <= hi){ var mid = (lo + hi) >> 1, h2 = b.split.o + esc(parts.slice(0, mid + 1).join(' ')) + b.split.c;
@@ -287,6 +304,7 @@ function paginate(blocks, meas, anchorsIn){
       body.insertAdjacentHTML('beforeend', html); cur.h.push(html); if (cur.first < 0) cur.first = i; if (b.anchor && anchors[b.anchor] == null) anchors[b.anchor] = pages.length - 1;
     } else if (b.keep) keepRun.push({i:i, html:html, b:b});
   }
+  if (cur) cur.fill = usedH() / BH;
   pages = pages.filter(function(p){ return p.h.length; });
   // section header for pages with no own heading: inherit from previous
   var lastSec = '';
@@ -595,7 +613,10 @@ function paginateBook(){
   var blocks = (b.enc ? buildEnc(b) : buildChar(b));
   blocks.forEach(function(x, i){ x._i = i; });
   var first = paginate(blocks.slice(), L.meas, null);
-  var second = paginate(blocks.slice(), L.meas, first.anchors);
+  var second = paginate(blocks.slice(), L.meas, first.anchors), n = 0;
+  // table-of-contents / index page numbers must match where the anchors really land: repeat until stable
+  while (n++ < 3 && JSON.stringify(second.anchors) !== JSON.stringify(first.anchors)){ first = second; second = paginate(blocks.slice(), L.meas, first.anchors); }
+  R.stable = JSON.stringify(second.anchors) === JSON.stringify(first.anchors);
   R.pages = second.pages; R.anchors = second.anchors; R.blocks = blocks;
   var c = R.pages.length; R.F = 4 + c + (c % 2);
   R.ms = Math.round(performance.now() - t0);
@@ -671,7 +692,9 @@ function startFlip(t){
 function setP(p){
   var f = R.flip; if (!f) return; f.p = p;
   var a = f.fwd ? -180 * p : -180 * (1 - p), lift = Math.sin(p * Math.PI);
-  L.leaf.style.transform = 'rotateY(' + a.toFixed(2) + 'deg) translateZ(' + (lift * 6).toFixed(2) + 'px)';
+  // rotateX/skew: the free edge of the leaf lifts and bows a little (curl feel), strongest mid-turn
+  L.leaf.style.transform = 'rotateY(' + a.toFixed(2) + 'deg) rotateX(' + (lift * 1.8).toFixed(2) + 'deg) skewY(' + (lift * (f.fwd ? -1.1 : 1.1)).toFixed(2) + 'deg) translateZ(' + (lift * 8).toFixed(2) + 'px)';
+  L.leaf.style.setProperty('--sw', ((f.fwd ? 1 - p : p) * 100).toFixed(1) + '%');
   L.leaf.style.setProperty('--sh', lift.toFixed(3));
   L.bk.style.setProperty('--fsh', lift.toFixed(3));
   if (R.mode === 's') L.leaf.style.opacity = (f.fwd ? (p > 0.55 ? 1 - (p - 0.55) / 0.45 : 1) : (p < 0.45 ? p / 0.45 : 1)).toFixed(3);
@@ -863,7 +886,7 @@ window.__ulvBooks = {
         keys:(b.enc ? ['Horaghfus Ansiklopedisi', 'Ansiklopedi', 'Kütüphane', 'Kitap'] : [b.title + ' kitabı'].concat((info && info.alias || []).map(function(a){ return a + ' kitabı'; }), ['Kitap', 'Kütüphane'])), body:'', boost:3};
     });
   },
-  _state:function(){ return {open:isOpen(), book:R.b && R.b.id, k:R.k, kMax:R.b ? kMax() : 0, pages:R.pages ? R.pages.length : 0, mode:R.mode, pw:R.pw, ph:R.ph, ms:R.ms, flipping:!!R.flip, anchors:R.anchors ? Object.keys(R.anchors).length : 0}; },
+  _state:function(){ return {open:isOpen(), book:R.b && R.b.id, k:R.k, kMax:R.b ? kMax() : 0, pages:R.pages ? R.pages.length : 0, mode:R.mode, pw:R.pw, ph:R.ph, ms:R.ms, flipping:!!R.flip, stable:R.stable, low:R.pages ? R.pages.filter(function(p, i){ return p.fill < 0.6 && !(R.pages[i + 1] && R.pages[i + 1].brk); }).length : 0, brks:R.pages ? R.pages.filter(function(p){ return p.brk; }).length : 0, anchors:R.anchors ? Object.keys(R.anchors).length : 0}; },
   _next:next, _prev:prev, _flipTo:flipTo, _setP:function(t, p){ if (!R.flip) startFlip(t); setP(p); }, _end:function(){ endFlip(true); }, _face:function(i){ return face(i); }, Cont:Cont, Sfx:Sfx
 };
 })();
