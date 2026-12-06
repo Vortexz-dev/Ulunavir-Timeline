@@ -169,8 +169,8 @@ function buildTornado(){
     vertexShader: `uniform float time, ph; varying vec2 vU; varying vec3 vP, vN; void main(){ vU = uv; vec3 p = position; vN = normalize(mat3(modelMatrix) * normal); float t = p.y / 6.6; p.x += sin(t * 3.0 + time * .7 + ph) * .55 * t + sin(time * 1.3 + ph) * .15; p.z += cos(t * 2.5 + time * .6 + ph) * .4 * t;
       vec4 w = modelMatrix * vec4(p, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `uniform float time, a, nightK, fogK; uniform vec3 skyCol, sunCol, fogCol, camPos; varying vec2 vU; varying vec3 vP, vN; ${NOISE} ${FOG}
-      void main(){ float s = fbm(vec2(vU.x * 9.0 - time * 1.6 + vU.y * 5.0, vU.y * 6.0 - time * .3)); vec3 Vd = normalize(camPos - vP); float face = abs(dot(normalize(vN), Vd));
-        float al = (.42 + .58 * smoothstep(.25, .72, s)) * smoothstep(.0, .45, face) * a * smoothstep(0.0, .06, vU.y) * (1.0 - smoothstep(.7, 1.0, vU.y)) * (.55 + .45 * (1.0 - vU.y));
+      void main(){ float s = fbm(vec2(vU.x * 9.0 - time * 1.6 + vU.y * 5.0, vU.y * 6.0 - time * .3)); vec3 Vd = normalize(camPos - vP); float face = abs(dot(normalize(vN), Vd)); float farZ = smoothstep(22.0, 70.0, length(camPos.xz - vP.xz));
+        float al = (.42 + .58 * smoothstep(.25, .72, s)) * smoothstep(.0, .45, face) * a * smoothstep(0.0, .06, vU.y) * (1.0 - smoothstep(mix(.72, .60, farZ), mix(1.0, .80, farZ), vU.y)) * (.55 + .45 * (1.0 - vU.y));
         vec3 c = mix(vec3(.24, .22, .2), vec3(.46, .47, .5), smoothstep(0.0, .9, vU.y)) * (.75 + .5 * s) * (skyCol + sunCol * .3) * (1.0 - nightK * .5);
         float dist = length(vP - camPos); gl_FragColor = vec4(mix(c, fogCol, fogF(dist) * .35), min(1.0, al * .95)); }`});
   TORN = {mesh: new THREE.Mesh(g, m)}; TORN.mesh.frustumCulled = false; TORN.mesh.renderOrder = 13;
@@ -210,6 +210,18 @@ const SEASON_GLSL = `
   `;
 // t200 x5: trees follow the seasons (cheap: one uniform, per-tree hash)
 // k = leaf mask, h = per-tree hash, up = how much the surface faces up, wp = world pos, lv = local noise coord
+const VEG_FN = `
+vec3 vegSeason(vec3 col, float up, vec3 wp, float h){
+  float gr = clamp((col.g - max(col.r, col.b) * .8) * 5.0, 0.0, 1.0);
+  vec3 dry = vec3(dot(col, vec3(.3, .55, .15))) * mix(vec3(1.22, .88, .32), vec3(.78, .52, .22), h);
+  col = mix(col, dry, gr * seasonV.x * .9);
+  vec3 pale = mix(vec3(dot(col, vec3(.33))), col, .3) * vec3(.92, .95, .98);
+  col = mix(col, pale, gr * seasonV.y * .85);
+  col = mix(col, col * vec3(.95, 1.08, .9), gr * seasonV.z * .45);
+  float north = smoothstep(330.0, 60.0, wp.z) * step(wp.x, 1400.0) * step(-200.0, wp.x) + smoothstep(4.2, 8.0, wp.y);
+  float sn = seasonV.y * smoothstep(.15, .8, up) * (.35 + .65 * clamp(north, 0.0, 1.0)) * (.55 + .45 * h) * (1.0 - step(1650.0, wp.z));
+  return mix(col, vec3(.9, .93, .97), clamp(sn, 0.0, .85) * seasonV.w);
+}`;
 const TREE_FN = `
 vec3 treeSeason(vec3 col, float k, float h, float up, vec3 wp, vec2 lv, inout float cut){
   float dec = step(.28, h) * clamp((col.g - col.b) * 4.0 + .65, 0.0, 1.0);     // deciduous-looking canopies only (conifers keep their needles)
@@ -242,7 +254,15 @@ function injectTrees(){
       m.onBeforeCompile = (sh, r) => { if (prev) prev.call(m, sh, r); sh.uniforms.seasonV = SEA.u;
         sh.vertexShader = 'varying vec3 vTW; varying float vUpN, vTH;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n #ifdef USE_INSTANCING\n mat4 x5M = modelMatrix * instanceMatrix;\n #else\n mat4 x5M = modelMatrix;\n #endif\n vTW = (x5M * vec4(transformed, 1.0)).xyz; vUpN = normalize(mat3(x5M) * objectNormal).y; vTH = fract(sin(dot(floor(x5M[3].xz * 7.0 + transformed.xz * 1.3), vec2(12.9898, 78.233))) * 43758.5453);');
         sh.fragmentShader = 'uniform vec4 seasonV; varying vec3 vTW; varying float vUpN, vTH;\n' + TREE_FN + '\n' + sh.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n { float cut = 0.0; diffuseColor.rgb = treeSeason(diffuseColor.rgb, 1.0, vTH, abs(vUpN) * .6 + .25, vTW, vTW.xz * 60.0 + vTW.y * 37.0, cut); if (cut > .5) discard; }'); };
-      m.customProgramCacheKey = () => pk() + '|x5season'; m.needsUpdate = true; n++; } });
+      m.customProgramCacheKey = () => pk() + '|x5season'; m.needsUpdate = true; n++; return; }
+    if ((o.isMesh || o.isInstancedMesh) && m.isMeshLambertMaterial && m.map && (m.onBeforeCompile + '').indexOf('vegR') >= 0){
+      m.userData.x5s = 1; const prev = m.onBeforeCompile, pk = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
+      m.onBeforeCompile = (sh, r) => { if (prev) prev.call(m, sh, r); sh.uniforms.seasonV = SEA.u;
+        sh.vertexShader = 'varying vec3 vTW; varying float vUpN, vTH;\n' + sh.vertexShader.replace('#include <project_vertex>',
+          '#include <project_vertex>\n { mat4 x5M = modelMatrix * instanceMatrix; vTW = (x5M * vec4(transformed, 1.0)).xyz; vUpN = normalize(mat3(x5M) * objectNormal).y; vTH = fract(sin(dot(x5M[3].xz, vec2(12.9898, 78.233))) * 43758.5453); }');
+        sh.fragmentShader = 'uniform vec4 seasonV; varying vec3 vTW; varying float vUpN, vTH;\n' + VEG_FN + '\n' + sh.fragmentShader.replace('#include <color_fragment>',
+          '#include <color_fragment>\n { diffuseColor.rgb = vegSeason(diffuseColor.rgb, abs(vUpN), vTW, vTH); }'); };
+      m.customProgramCacheKey = () => pk() + '|x5veg'; m.needsUpdate = true; n++; } });
   return n;
 }
 function injectSeason(){
@@ -298,7 +318,7 @@ function tick(dt){
   CLM.mesh.visible = ni > 0; VEIL.mesh.visible = nv > 0;
   // tornado
   const tc = cells.find((c) => alive(c) && c.tier === 5 && c.a > .02);
-  if (tc){ const t = TORN.mesh; t.visible = true; const tx = tc.x + tc.torn.ox * tc.r + Math.sin(T * .05 + tc.torn.ph) * 4, tz = tc.z + tc.torn.oz * tc.r + Math.cos(T * .04) * 4; t.position.set(tx, Math.max(0, Hm(tx, tz)) - .05, tz); t.material.uniforms.a.value = sst(.25, .8, tc.a); t.material.uniforms.ph.value = tc.torn.ph; t.rotation.y = -T * .9; TORN.dm.uniforms.px.value = X.renderer.domElement.height * .9;
+  if (tc){ const t = TORN.mesh; t.visible = true; const tx = tc.x + tc.torn.ox * tc.r + Math.sin(T * .05 + tc.torn.ph) * 4, tz = tc.z + tc.torn.oz * tc.r + Math.cos(T * .04) * 4; t.position.set(tx, Math.max(0, Hm(tx, tz)) - .05, tz); t.material.uniforms.a.value = sst(.25, .8, tc.a); t.material.uniforms.ph.value = tc.torn.ph; t.rotation.y = -T * .9; t.scale.set(1, 1 - sst(25, 80, V.d) * .16, 1); TORN.dm.uniforms.px.value = X.renderer.domElement.height * .9;
     if (!tc.tornPos) tc.tornPos = [tx, tz]; tc.tornPos[0] = tx; tc.tornPos[1] = tz; } else TORN.mesh.visible = false;
   if (bolts.length) boltGeo(); else BOLT.mesh.visible = false;
   // local conditions at the view centre
