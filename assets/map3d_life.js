@@ -259,16 +259,17 @@ function buildRoads(){
   }
 }
 function pickEdge(){ let sum = 0; for (const e of EDGES) sum += e.w * Math.sqrt(e.tot); let r = Math.random() * sum; for (const e of EDGES){ r -= e.w * Math.sqrt(e.tot); if (r <= 0) return e; } return EDGES[0]; }
-const KIND_SPEED = {wagon: .045, merch: .04, ox: .028, rider: .085, army: .03, walk: .014};
+const MERCH = new Set(['merch', 'cog', 'galley', 'longship']);
+const KIND_SPEED = {wagon: .045, merch: .04, ox: .028, rider: .085, army: .026, walk: .014};
 function newCar(){
   const e = pickEdge(); const r = Math.random();
   let kind = r < .2 ? 'rider' : r < .5 ? 'wagon' : r < .7 ? 'merch' : r < .84 ? 'ox' : 'walk';
   if (e.t === 'track' && kind !== 'walk' && Math.random() < .5) kind = Math.random() < .5 ? 'walk' : 'ox';
   const armies = CARS.filter((c) => c.kind === 'army').length;
-  if ((e.t === 'trade' || e.t === 'path') && armies < 2 && Math.random() < .03) kind = 'army';
-  const n = kind === 'army' ? 8 + ((Math.random() * 8) | 0) : (kind === 'wagon' || kind === 'merch') && Math.random() < .35 ? 2 + ((Math.random() * 3) | 0) : kind === 'walk' && Math.random() < .3 ? 2 : 1;
+  if ((e.t === 'trade' || e.t === 'road' || e.t === 'path') && armies < 9 && Math.random() < .03) kind = 'army';
+  const n = kind === 'army' ? 18 + ((Math.random() * 26) | 0) : (kind === 'wagon' || kind === 'merch') && Math.random() < .4 ? 2 + ((Math.random() * 5) | 0) : kind === 'walk' && Math.random() < .35 ? 2 + ((Math.random() * 3) | 0) : kind === 'rider' && Math.random() < .25 ? 2 + ((Math.random() * 3) | 0) : 1;
   const c = {kind, n, e, rev: Math.random() < .5, s: rnd(0, e.tot), v: KIND_SPEED[kind] * rnd(.85, 1.15), ph: rnd(0, 9), trail: [], hops: 0, wait: 0, yaw: 0, x: 0, z: 0, tint: rnd(.82, 1.08), lamp: Math.random() < .8};
-  e.n++; prefill(c); return c;
+  e.n++; if (n > 1) prefill(c); return c;
 }
 function prefill(c){ c.trail = []; for (let k = 0; k < 150; k++){ const d = c.s - k * .03; if (d < 0) break; at(c.e, c.rev ? c.e.tot - d : d, _p); c.trail.push([_p.x, _p.z, c.rev ? _p.a + Math.PI : _p.a]); } }
 const _p = {x: 0, z: 0, a: 0};
@@ -284,13 +285,13 @@ function stepCar(c, dt){
   }
   at(c.e, c.rev ? c.e.tot - c.s : c.s, _p); const yaw = c.rev ? _p.a + Math.PI : _p.a;
   c.x = _p.x; c.z = _p.z; c.yaw += angD(c.yaw, yaw) * Math.min(1, dt * 4);
-  const tr = c.trail; if (!tr.length || Math.hypot(tr[0][0] - c.x, tr[0][1] - c.z) > .03){ tr.unshift([c.x, c.z, c.yaw]); if (tr.length > 160) tr.pop(); }
+  if (c.n > 1){ const tr = c.trail; if (!tr.length || Math.hypot(tr[0][0] - c.x, tr[0][1] - c.z) > .03){ tr.unshift([c.x, c.z, c.yaw]); if (tr.length > (c.kind === 'army' ? 420 : 160)) tr.pop(); } }
 }
 function trailAt(c, dist){ const tr = c.trail; let acc = 0; for (let i = 1; i < tr.length; i++){ const d = Math.hypot(tr[i][0] - tr[i - 1][0], tr[i][1] - tr[i - 1][1]); if (acc + d >= dist){ const t = (dist - acc) / d; return [tr[i - 1][0] + (tr[i][0] - tr[i - 1][0]) * t, tr[i - 1][1] + (tr[i][1] - tr[i - 1][1]) * t, tr[i][2]]; } acc += d; } return null; }
 
 // ------------------------------------------------------------ ships
 function shipOnLane(s, ln, fromNode){ s.ln = ln; s.rev = ln.b === fromNode; s.s = 0; s.state = 'sail'; s.off = rnd(-1.2, 1.2) * (s.kind === 'navy' ? 1 : 1); }
-function newShip(kind, ln, s0){ const s = {kind, ln, rev: Math.random() < .5, s: s0 != null ? s0 : rnd(0, ln.tot), v: rnd(.38, .55), off: rnd(-1.2, 1.2), x: 0, z: 0, yaw: 0, state: 'sail', t: 0, ph: rnd(0, 9), len: kind === 'fish' ? .16 : rnd(.4, .5), foamT: 0, smoke: 0, sink: 0, escort: null, lead: null, vis: false, alive: true}; return s; }
+function newShip(kind, ln, s0){ const s = {kind, ln, rev: Math.random() < .5, s: s0 != null ? s0 : rnd(0, ln.tot), v: rnd(.38, .55), off: rnd(-1.2, 1.2), x: 0, z: 0, yaw: 0, state: 'sail', t: 0, ph: rnd(0, 9), len: (kind === 'fish' ? .16 : kind === 'cog' ? rnd(.34, .42) : kind === 'galley' ? rnd(.42, .5) : kind === 'longship' ? rnd(.3, .38) : rnd(.4, .5)) * 1.2, foamT: 0, smoke: 0, sink: 0, escort: null, lead: null, vis: false, alive: true}; return s; }
 function laneEnd(s){ return s.rev ? s.ln.a : s.ln.b; }
 function stepShip(s, dt){
   if (s.sink > 0){ s.sink += dt; if (s.sink > 16){ respawnShip(s); } return; }
@@ -339,7 +340,7 @@ function stepPirate(p, dt){
     if (!p.wp || Math.hypot(p.wp[0] - p.x, p.wp[1] - p.z) < 3){ let w = null; if (p.hl){ at(p.hl, p.hl.tot * rnd(.15, .85), _p); w = openSeaPt(_p.x, _p.z, 14); } p.wp = w || openSeaPt(p.hx, p.hz, 60) || [p.hx, p.hz]; }
     steer(p, p.wp[0], p.wp[1], .42, dt);
     if (T > p.scan && !p.cool){ p.scan = T + 3; let best = null, bd = 45;
-      for (const s of SHIPS){ if (s.kind !== 'merch' || s.state !== 'sail' || s.sink || s.hunted) continue; const d = Math.hypot(s.x - p.x, s.z - p.z); if (d > bd) continue;
+      for (const s of SHIPS){ if (!MERCH.has(s.kind) || s.state !== 'sail' || s.sink || s.hunted) continue; const d = Math.hypot(s.x - p.x, s.z - p.z); if (d > bd) continue;
         if (sgCD(s.x, s.z) < 2 || Math.min(s.s, s.ln.tot - s.s) < 15) continue; if (s.escort && Math.random() < .8) continue; best = s; bd = d; }
       if (best){ p.state = 'chase'; p.vic = best; best.hunted = p; p.t = 100; } }
   } else if (p.state === 'chase'){
@@ -377,10 +378,12 @@ function cannon(a, b){
 function buildFish(){
   const homes = X.D.places.filter((p) => /village|city|capital|district/.test(p.kind));
   for (const p of homes){
-    const spots = []; for (let i = 0; i < 40 && spots.length < 6; i++){ const a = rnd(0, TAU), r = rnd(1.5, 9), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (clearAt(x, z, .35) && !clearAt(x, z, 4)) spots.push([x, z]); }
+    const spots = []; for (let i = 0; i < 60 && spots.length < 8; i++){ const a = rnd(0, TAU), r = rnd(1.5, 9), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (clearAt(x, z, .35) && !clearAt(x, z, 4)) spots.push([x, z]); }
     if (spots.length < 2) continue;
-    const n = p.kind === 'capital' ? 9 : p.kind === 'city' ? 5 : 3;
-    for (let k = 0; k < n; k++){ const sp = spots[(Math.random() * spots.length) | 0]; FISH.push({kind: 'fish', x: sp[0], z: sp[1], yaw: rnd(0, TAU), hx: p.x, hz: p.z, spots, wp: null, wait: rnd(0, 20), v: rnd(.05, .09), ph: rnd(0, 9), len: .17, foamT: 0, vis: false}); }
+    const n = p.kind === 'capital' ? 16 : p.kind === 'city' ? 9 : 5;
+    for (let k = 0; k < n; k++){ const sp = spots[(Math.random() * spots.length) | 0]; FISH.push({kind: 'fish', x: sp[0], z: sp[1], yaw: rnd(0, TAU), hx: p.x, hz: p.z, spots, wp: null, wait: rnd(0, 20), v: rnd(.05, .09), ph: rnd(0, 9), len: .17 * 1.2, foamT: 0, vis: false}); }
+    const nr = p.kind === 'capital' ? 10 : p.kind === 'city' ? 6 : 2;
+    for (let k = 0; k < nr; k++){ const sp = spots[(Math.random() * spots.length) | 0]; FISH.push({kind: 'row', x: sp[0] + rnd(-.2, .2), z: sp[1] + rnd(-.2, .2), yaw: rnd(0, TAU), hx: p.x, hz: p.z, spots, wp: null, wait: rnd(0, 10), v: rnd(.03, .05), ph: rnd(0, 9), len: .075 * 1.2, foamT: 0, vis: false}); }
   }
 }
 function stepFish(f, dt){
@@ -448,18 +451,212 @@ function beasts(dt){
       if (Math.random() < dt * 6 * env){ const t = Math.random(), ca = Math.cos(s.yaw), sa = Math.sin(s.yaw), lx = (t * 3 - 1.5) * 1.3; FX.foam.push({x: s.x + ca * lx, z: s.z + sa * lx, vx: 0, vz: 0, s0: .05, s1: .25, age: 0, life: 3, a: .55}); } } }
 }
 
+// ------------------------------------------------------------ t204: more ship types (cog, galley with oars, longship, barge, rowboat)
+function oar(b, x, side, len, hipY){ const g = Cyl(.0035, .0035, len, 4); g.translate(0, -len / 2, 0); b.add(g, M4(x, hipY, side * .11, 0, 1, 1, 1, side * -1.0, 0), 0x6a4a2a, [x * 2.0, hipY]); }
+function shipGeo2(kind){
+  const b = new GB();
+  if (kind === 'cog'){
+    hull(b, .82, .32, .12, 0x7a5232, .15);
+    b.add(Box(.7, .016, .24), M4(0, .12, 0), 0xa07a50);
+    b.add(Box(.24, .13, .27), M4(-.27, .19, 0), 0x6a4628); b.add(Box(.16, .09, .22), M4(.27, .17, 0), 0x6a4628);
+    b.add(Box(.26, .012, .29), M4(-.27, .26, 0), 0x8a6440);
+    b.add(Cyl(.009, .013, .62, 5).translate(0, .31, 0), M4(.0, .12, 0), 0x3e2c1c);
+    sail(b, .015, .5, .3, .3, [0xe9dcc0, 0xd8c49a, 0xc95a3a][(Math.random() * 3) | 0], .07);
+    b.add(Box(.004, .004, .32), M4(0, .66, 0), 0x3e2c1c);
+    b.add(Box(.07, .025, .003), M4(-.01, .76, 0), [0xb33a2a, 0x2a4f8a, 0xd8b040][(Math.random() * 3) | 0]);
+    return b.geo();
+  }
+  if (kind === 'galley'){
+    hull(b, 1.15, .2, .075, 0x5a3a22, .4);
+    b.add(Box(1.0, .012, .16), M4(0, .075, 0), 0x9c7a52);
+    b.add(Box(.16, .07, .17), M4(-.46, .11, 0), 0x6e2a1e);
+    b.add(Box(.2, .03, .005), M4(-.44, .15, .086), 0xc8a040); b.add(Box(.2, .03, .005), M4(-.44, .15, -.086), 0xc8a040);
+    b.add(new THREE.ConeGeometry(.02, .16, 5).rotateZ(-Math.PI / 2), M4(.64, .03, 0), 0x6a5030);   // ram
+    b.add(Cyl(.006, .009, .5, 5).translate(0, .25, 0), M4(.08, .075, 0), 0x3e2c1c);
+    sail(b, .1, .38, .34, .32, 0xf0e6cc, .05, true);
+    for (let i = 0; i < 9; i++){ const x = -.34 + i * .085; oar(b, x, 1, .22, .07); oar(b, x, -1, .22, .07); }
+    return b.geo();
+  }
+  if (kind === 'longship'){
+    hull(b, .9, .2, .07, 0x4a3420, .9);
+    b.add(Box(.78, .01, .16), M4(0, .07, 0), 0x8a6a48);
+    b.add(Cyl(.008, .014, .22, 5), M4(.47, .14, 0, 0, 1, 1, 1, 0, -.5), 0x3a2616);   // dragon prow
+    b.add(new THREE.SphereGeometry(.025, 6, 4), M4(.53, .25, 0), 0x3a2616);
+    b.add(Cyl(.008, .014, .2, 5), M4(-.46, .13, 0, 0, 1, 1, 1, 0, .5), 0x3a2616);
+    for (let i = 0; i < 8; i++){ const x = -.3 + i * .085; for (const sd of [1, -1]) b.add(Cyl(.022, .022, .006, 8).rotateX(Math.PI / 2), M4(x, .085, sd * .102), [0xb02a20, 0xe8d8a0, 0x2a4f8a, 0x3a6a3a][i % 4]); }
+    b.add(Cyl(.006, .009, .44, 5).translate(0, .22, 0), M4(0, .07, 0), 0x3e2c1c);
+    const st = new GB(); sail(st, .012, .36, .3, .22, 0xe8e0d0, .06);
+    for (let k = 0; k < st.p.length / 3; k++){ const y = st.p[k * 3 + 1]; const red = Math.floor((y - .25) / .045) % 2 === 0; st.c[k * 3] = red ? .62 : .9; st.c[k * 3 + 1] = red ? .12 : .86; st.c[k * 3 + 2] = red ? .1 : .78; }
+    b.p.push(...st.p); b.n.push(...st.n); b.c.push(...st.c); b.l.push(...st.l);
+    for (let i = 0; i < 7; i++){ const x = -.27 + i * .085; oar(b, x, 1, .17, .065); oar(b, x, -1, .17, .065); }
+    return b.geo();
+  }
+  if (kind === 'barge'){
+    b.add(Box(1, .06, .32), M4(0, .03, 0), 0x6a4c30);
+    b.add(Box(1.02, .02, .34), M4(0, .065, 0), 0x4a3420);
+    b.add(Box(.3, .12, .24), M4(-.25, .13, 0), 0x8a6a44); b.add(Box(.34, .02, .28), M4(-.25, .2, 0, 0, 1, 1, 1, .0, 0), 0x5a3a24);
+    for (let i = 0; i < 5; i++) b.add(Box(.1, .07, .1), M4(.05 + i * .085, .1, (i % 2 ? .06 : -.06)), [0xb08a50, 0x8a6a40, 0x9a8060][i % 3]);
+    b.add(Cyl(.004, .004, .5, 4), M4(.42, .2, .1, 0, 1, 1, 1, .5, 0), 0x5b4a3a);   // pole
+    return b.geo();
+  }
+  if (kind === 'row'){
+    hull(b, 1, .38, .12, 0x7a5434, .6);
+    b.add(Box(.12, .02, .3), M4(0, .1, 0), 0x9a7650); b.add(Box(.12, .02, .3), M4(-.28, .1, 0), 0x9a7650);
+    b.add(Box(.16, .22, .14), M4(-.02, .21, 0), 0x6a4a34); b.add(new THREE.SphereGeometry(.06, 6, 4), M4(-.02, .36, 0), 0xd9b48c);
+    oar(b, .0, 1, .55, .13); oar(b, .0, -1, .55, .13);
+    return b.geo();
+  }
+}
+// infantry (marching, spear + shield; legs swing), tent, campfire, livestock, birds
+function footGeo(){ const b = new GB();
+  b.add(Box(.32, .62, .3), M4(0, 1.15, 0), 0x6e7480); b.add(new THREE.SphereGeometry(.15, 6, 4), M4(0, 1.62, 0), 0x9aa0aa);
+  b.add(Cyl(.07, .06, .8, 4), M4(0, .4, .09), 0x3a2e24, [0, .8]); b.add(Cyl(.07, .06, .8, 4), M4(0, .4, -.09), 0x3a2e24, [Math.PI, .8]);
+  b.add(Cyl(.02, .02, 2.3, 4), M4(.05, 1.5, .22), 0x4a3828); b.add(new THREE.ConeGeometry(.05, .2, 4), M4(.05, 2.72, .22), 0xb8bcc4);
+  b.add(Box(.06, .55, .42), M4(.05, 1.15, -.22), 0x8a2a1e);
+  return {geo: b.geo(), len: 1.0}; }
+function bannerGeo(){ const b = new GB(); horse(b, 0, 0, 0x3a2a20);
+  b.add(Box(.32, .62, .36), M4(-.05, 1.95, 0), 0x9a1e18); b.add(new THREE.SphereGeometry(.15, 6, 4), M4(-.05, 2.42, 0), 0x9aa0aa);
+  b.add(Cyl(.03, .03, 3.4, 4), M4(-.2, 3.0, .25), 0x3a2a1e); b.add(new THREE.ConeGeometry(.06, .25, 4), M4(-.2, 4.8, .25), 0xd8c070);
+  const fl = new THREE.PlaneGeometry(1.1, .75, 6, 2); fl.translate(.55, 0, 0); b.add(fl, M4(-.2, 4.25, .25), 0xc8221a, [0, 0]);
+  return {geo: b.geo(), len: 3.2}; }
+function tentGeo(){ const b = new GB(); b.add(new THREE.ConeGeometry(1, 1.6, 6, 1, true), M4(0, .8, 0), 0xd8cba8); b.add(new THREE.ConeGeometry(.25, .5, 6), M4(0, 1.75, 0), 0x8a6a44); return b.geo(); }
+function tent2Geo(){ const b = new GB(); const g = new THREE.CylinderGeometry(1, 1, 2.2, 3, 1, false); g.rotateZ(Math.PI / 2); g.rotateX(Math.PI / 6); b.add(g, M4(0, .5, 0, 0, 1, .9, 1), 0xa8906a); return b.geo(); }
+function fireGeo(){ const b = new GB(); for (let i = 0; i < 4; i++) b.add(Cyl(.06, .06, .9, 5).rotateZ(Math.PI / 2), M4(0, .08, 0, i * Math.PI / 4), 0x3a2414);
+  for (let i = 0; i < 9; i++){ const a = i / 9 * TAU; b.add(Box(.22, .18, .2), M4(Math.cos(a) * .6, .08, Math.sin(a) * .6, a), 0x6a6a68); } return b.geo(); }
+function sheepGeo(cow){ const b = new GB(), c = cow ? 0x7a5a3a : 0xe8e2d4, h = cow ? 0x4a3424 : 0x3a3430;
+  b.add(Box(cow ? 1.7 : 1.0, cow ? .8 : .6, cow ? .7 : .55), M4(0, cow ? .95 : .62, 0), c); b.add(Box(cow ? .5 : .3, cow ? .4 : .3, cow ? .36 : .26), M4(cow ? 1.0 : .62, cow ? 1.1 : .75, 0, 0, 1, 1, 1, 0, -.3), h);
+  for (const [lx, lz, ph] of [[.5, .2, 0], [.5, -.2, Math.PI], [-.5, .2, Math.PI], [-.5, -.2, 0]]) b.add(Cyl(.07, .06, cow ? .6 : .38, 4), M4(lx * (cow ? 1.3 : 1), cow ? .3 : .19, lz), h, [ph, cow ? .6 : .38]);
+  return b.geo(); }
+function birdGeo(){ const g = new THREE.BufferGeometry(); const P = [], L = [];
+  const tri = (a, b, c, s) => { for (const p of [a, b, c]){ P.push(...p); L.push(s, Math.abs(p[2])); } };
+  tri([.35, 0, 0], [-.25, 0, 0], [0, 0, .06], 0); tri([.35, 0, 0], [0, 0, -.06], [-.25, 0, 0], 0);
+  tri([.12, 0, .04], [-.12, 0, .04], [-.02, 0, .9], 1); tri([.12, 0, -.04], [-.02, 0, -.9], [-.12, 0, -.04], -1);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aLeg', new THREE.Float32BufferAttribute(L, 2)); g.computeVertexNormals();
+  g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(P.length).fill(1), 3)); return g; }
+function birdMat(){ const m = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
+  m.onBeforeCompile = (sh) => { sh.uniforms.time = X.U.time; sh.vertexShader = 'uniform float time; attribute vec2 aLeg; attribute vec2 iAnim;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+    '#include <begin_vertex>\n if (aLeg.y > .05){ float f = sin(time * (iAnim.y > .5 ? 5.0 : 9.0) + iAnim.x) * (iAnim.y > .5 ? .55 : .9); transformed.y += sin(f) * aLeg.y; transformed.z *= cos(f * .6); }'); };
+  return m; }
+function animMat2(freq){ const m = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
+  m.onBeforeCompile = (sh) => { sh.uniforms.time = X.U.time;
+    sh.vertexShader = 'uniform float time; attribute vec2 aLeg; attribute vec2 iAnim;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n if (aLeg.y > 0.0){ float sw = sin(time * ' + freq.toFixed(2) + ' + iAnim.x + aLeg.x * .15) * .55 * iAnim.y; transformed.x += sw * (aLeg.y - position.y); transformed.y += max(0.0, -sw) * (aLeg.y - position.y) * .25; }'); };
+  m.customProgramCacheKey = () => 'anim2_' + freq; return m; }
+
+// ------------------------------------------------------------ t204: rivers (barges), camps, herds, birds
+const BARGES = [], CAMPS = [], HERDS = [], FLOCKS = [], ANCH = [];
+function riverPaths(){
+  const img = X.U && X.U.watTex && X.U.watTex.value && X.U.watTex.value.image; if (!img || !img.width) return [];
+  let data; try { const W = img.width, H = img.height, cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), {width: W, height: H});
+    const c2 = cv.getContext('2d', {willReadFrequently: true}); c2.drawImage(img, 0, 0); data = c2.getImageData(0, 0, W, H).data; } catch (e){ DIAG.riverErr = String(e); return []; }
+  const W = img.width, H = img.height, sx = 1024 / W, sz = 768 / H;
+  const riv = (i, j) => i >= 0 && j >= 0 && i < W && j < H && Math.abs(Math.floor(data[(j * W + i) * 4] / 64 + .01) - 2) < .5;
+  const cells = []; for (let j = 0; j < H; j += 3) for (let i = 0; i < W; i += 3) if (riv(i, j)) cells.push([i, j]);
+  DIAG.riverCells = cells.length; const paths = [];
+  for (let k = 0; k < 60 && cells.length && paths.length < 26; k++){
+    const [i0, j0] = cells[(Math.random() * cells.length) | 0]; const prev = new Map(), q = [[i0, j0]]; prev.set(j0 * W + i0, -1); let last = [i0, j0], qi = 0;
+    while (qi < q.length && q.length < 6000){ const [i, j] = q[qi++]; last = [i, j];
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]){ const ni = i + di, nj = j + dj, key = nj * W + ni; if (prev.has(key) || !riv(ni, nj)) continue; prev.set(key, j * W + i); q.push([ni, nj]); } }
+    const P = []; let key = last[1] * W + last[0]; while (key >= 0){ const i = key % W, j = (key / W) | 0; P.push([(i + .5) * sx, (j + .5) * sz]); key = prev.get(key); }
+    if (P.length < 30) continue; const S = []; for (let n = 0; n < P.length; n += 4) S.push(P[n]);
+    const pl = polyline(chaikin(S, 2)); if (pl.tot > 12) paths.push(pl);
+  }
+  return paths;
+}
+function buildBarges(){ const ps = riverPaths(); DIAG.rivers = ps.length;
+  for (const pl of ps){ const n = 1 + ((pl.tot / 25) | 0); for (let k = 0; k < Math.min(4, n); k++) BARGES.push({kind: 'barge', pl, s: rnd(0, pl.tot), dir: Math.random() < .5 ? 1 : -1, v: rnd(.012, .022), x: 0, z: 0, yaw: 0, ph: rnd(0, 9), len: .1, foamT: 0, wait: 0, state: 'sail', wp: 1}); } }
+function stepBarge(b, dt){ if (b.wait > 0){ b.wait -= dt; b.state = 'wait'; return; } b.state = 'sail';
+  b.s += b.v * b.dir * dt; if (b.s > b.pl.tot - .2 || b.s < .2){ b.dir *= -1; b.s = clamp(b.s, .2, b.pl.tot - .2); b.wait = rnd(10, 30); }
+  at(b.pl, b.s, _p); const yaw = b.dir > 0 ? _p.a : _p.a + Math.PI; b.x = _p.x; b.z = _p.z; b.yaw += angD(b.yaw, yaw) * Math.min(1, dt * 2); }
+function buildCamps(){
+  for (let k = 0; k < 400 && CAMPS.length < 120; k++){ const e = EDGES[(Math.random() * EDGES.length) | 0]; if (!e || e.tot < 1) continue; at(e, rnd(0, e.tot), _p);
+    const sd = Math.random() < .5 ? 1 : -1, off = rnd(.35, 1.6), x = _p.x - Math.sin(_p.a) * off * sd, z = _p.z + Math.cos(_p.a) * off * sd, h = Hm(x, z);
+    if (h < .04 || h > 4 || Hm(x + .2, z) < .02 || Hm(x, z + .2) < .02) continue;
+    if (Math.abs(Hm(x + .15, z) - Hm(x - .15, z)) > .06) continue;
+    if (CAMPS.some((c) => Math.hypot(c.x - x, c.z - z) < 3)) continue;
+    const big = Math.random() < .25, tents = []; const nt = big ? 5 + ((Math.random() * 5) | 0) : 2 + ((Math.random() * 3) | 0);
+    for (let i = 0; i < nt; i++){ const a = i / nt * TAU + rnd(-.3, .3), r = rnd(.03, .06) * (big ? 1.4 : 1); tents.push([x + Math.cos(a) * r, z + Math.sin(a) * r, a + Math.PI / 2 + rnd(-.3, .3), Math.random() < .6 ? 0 : 1]); }
+    CAMPS.push({x, z, y: groundY(x, z), tents, big, ph: rnd(0, 9), smokeT: 0, horse: big && Math.random() < .7});
+  } }
+function buildHerds(){ const F = X.D.fields || [];
+  for (const f of F){ if (HERDS.length > 220) break; if (Math.random() > .28) continue; const [fx, fz, fw, fl, th] = f; const c = Math.cos(th), s = Math.sin(th), side = Math.random() < .5 ? 1 : -1;
+    const lx = 0, lz = side * (fl / 2 + rnd(.06, .16)), cx = fx + c * lx - s * lz, cz = fz + s * lx + c * lz; if (Hm(cx, cz) < .03) continue;
+    const cow = Math.random() < .4, n = cow ? 3 + ((Math.random() * 5) | 0) : 6 + ((Math.random() * 10) | 0), an = [];
+    for (let i = 0; i < n; i++) an.push({x: cx + rnd(-.13, .13), z: cz + rnd(-.13, .13), yaw: rnd(0, TAU), v: 0, t: rnd(0, 8), ph: rnd(0, 9)});
+    HERDS.push({x: cx, z: cz, cow, an, r: cow ? .16 : .18}); } }
+function stepHerd(h, dt){ for (const a of h.an){ a.t -= dt; if (a.t <= 0){ a.t = rnd(3, 12); a.v = Math.random() < .45 ? rnd(.0015, .004) : 0; a.yaw += rnd(-1.4, 1.4); const d = Math.hypot(a.x - h.x, a.z - h.z); if (d > h.r) a.yaw = Math.atan2(h.z - a.z, h.x - a.x); }
+  if (a.v){ const nx = a.x + Math.cos(a.yaw) * a.v * dt, nz = a.z + Math.sin(a.yaw) * a.v * dt; if (Hm(nx, nz) > .03){ a.x = nx; a.z = nz; } else a.yaw += 1; } } }
+// birds: flocks live only around the camera (spawned / dropped as the view moves)
+function stepFlocks(dt){
+  const want = V.d < 90 ? (V.d < 30 ? 14 : 9) : 0;
+  for (let i = FLOCKS.length - 1; i >= 0; i--){ const f = FLOCKS[i]; if (Math.hypot(f.x - V.x, f.z - V.z) > Math.max(25, V.d * 1.8) || !want){ FLOCKS.splice(i, 1); } }
+  let tries = 0; while (FLOCKS.length < want && tries++ < 6){ const a = rnd(0, TAU), r = rnd(.2, 1) * Math.max(5, V.d * .9), x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r;
+    const sea = wet(x, z), coast = sea ? !clearAt(x, z, 3) : (wet(x + 2.5, z) || wet(x - 2.5, z) || wet(x, z + 2.5) || wet(x, z - 2.5));
+    const gull = coast || (sea && Math.random() < .5); if (sea && !gull) continue;
+    const n = gull ? 5 + ((Math.random() * 9) | 0) : 8 + ((Math.random() * 22) | 0), B = [];
+    for (let k = 0; k < n; k++) B.push({ox: rnd(-1, 1), oy: rnd(-1, 1), oz: rnd(-1, 1), ph: rnd(0, TAU), r: rnd(.4, 1)});
+    FLOCKS.push({x, z, gull, n, B, yaw: rnd(0, TAU), v: gull ? rnd(.02, .035) : rnd(.03, .05), alt: gull ? rnd(.08, .25) : rnd(.15, .45), spread: gull ? rnd(.12, .3) : rnd(.08, .18), ph: rnd(0, 9), circ: gull && Math.random() < .6, cx: x, cz: z, call: rnd(2, 10)}); }
+  for (const f of FLOCKS){ f.ph += dt;
+    if (f.circ){ f.yaw += dt * .18; } else f.yaw += Math.sin(f.ph * .13) * dt * .12;
+    f.x += Math.cos(f.yaw) * f.v * dt; f.z += Math.sin(f.yaw) * f.v * dt; }
+}
+// ------------------------------------------------------------ t204: own atmospheric one-shots (synthesised; follows the map sound switch + volume)
+const SND = {ctx: null, out: null, nb: null, last: {}};
+function sndLevel(){ const A = X.sndA && X.sndA(); if (!A || !A.isOn || !A.isOn()) return 0; let st; try { st = A.state(); } catch (e){ return 0; } if (!st || !st.active || st.ctx !== 'running') return 0; return .5 * (A.getVol() / 100); }
+function sndCtx(){ if (SND.ctx) return SND.ctx.state === 'running' ? SND.ctx : null; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+  try { SND.ctx = new AC(); } catch (e){ return null; } const c = SND.ctx; SND.out = c.createGain(); SND.out.gain.value = 1; const comp = c.createDynamicsCompressor(); SND.out.connect(comp); comp.connect(c.destination);
+  const nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; SND.nb = nb; return c.state === 'running' ? c : null; }
+function play(kind, g, pan, force){
+  const lv = force ? .5 : sndLevel(); if (lv <= 0 || g < .02) return; const c = sndCtx(); if (!c) return; const now = c.currentTime;
+  const gap = {gull: .35, crackle: .05, drum: .25, creak: 1.2, oars: .8, bleat: 3, crow: .6}[kind] || .2; if (SND.last[kind] && now - SND.last[kind] < gap) return; SND.last[kind] = now;
+  const G = c.createGain(), P = c.createStereoPanner ? c.createStereoPanner() : null; const vol = clamp(g, 0, 1) * lv * .55; G.gain.value = 0;
+  if (P){ P.pan.value = clamp(pan || 0, -1, 1) * .8; G.connect(P); P.connect(SND.out); } else G.connect(SND.out);
+  const env = (a, h, r, pk = 1) => { G.gain.setValueAtTime(0, now); G.gain.linearRampToValueAtTime(vol * pk, now + a); G.gain.setValueAtTime(vol * pk, now + a + h); G.gain.exponentialRampToValueAtTime(.0001, now + a + h + r); return now + a + h + r + .05; };
+  const noise = (dur) => { const s = c.createBufferSource(); s.buffer = SND.nb; s.loop = true; s.start(now, Math.random()); s.stop(now + dur); return s; };
+  if (kind === 'gull'){ const n = 1 + ((Math.random() * 3) | 0); for (let k = 0; k < n; k++){ const t0 = now + k * rnd(.16, .26), o = c.createOscillator(), og = c.createGain(), f0 = rnd(1500, 2100);
+      o.type = 'triangle'; o.frequency.setValueAtTime(f0 * .8, t0); o.frequency.linearRampToValueAtTime(f0 * 1.15, t0 + .05); o.frequency.exponentialRampToValueAtTime(f0 * .55, t0 + .22);
+      const vb = c.createOscillator(), vg = c.createGain(); vb.frequency.value = 38; vg.gain.value = 60; vb.connect(vg); vg.connect(o.frequency);
+      og.gain.setValueAtTime(0, t0); og.gain.linearRampToValueAtTime(vol * .5, t0 + .03); og.gain.exponentialRampToValueAtTime(.0001, t0 + .26); const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 1.2;
+      o.connect(bp); bp.connect(og); og.connect(P || SND.out); o.start(t0); o.stop(t0 + .3); vb.start(t0); vb.stop(t0 + .3); } return; }
+  if (kind === 'crow'){ for (let k = 0; k < 2; k++){ const t0 = now + k * .32, s = c.createBufferSource(); s.buffer = SND.nb; const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = rnd(700, 950); bp.Q.value = 6; const og = c.createGain();
+      og.gain.setValueAtTime(0, t0); og.gain.linearRampToValueAtTime(vol * .9, t0 + .02); og.gain.exponentialRampToValueAtTime(.0001, t0 + .22); s.connect(bp); bp.connect(og); og.connect(P || SND.out); s.start(t0, Math.random()); s.stop(t0 + .25); } return; }
+  if (kind === 'crackle'){ const s = noise(.08), hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = rnd(1800, 4200); hp.Q.value = 2.5; s.connect(hp); hp.connect(G); env(.002, .005, rnd(.02, .06)); return; }
+  if (kind === 'drum'){ const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(95, now); o.frequency.exponentialRampToValueAtTime(52, now + .25); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260;
+    o.connect(lp); lp.connect(G); const end = env(.004, .02, .45); o.start(now); o.stop(end); const s = noise(.08), bp = c.createBiquadFilter(); bp.type = 'lowpass'; bp.frequency.value = 600; const ng = c.createGain(); ng.gain.value = .35; s.connect(bp); bp.connect(ng); ng.connect(G); return; }
+  if (kind === 'creak'){ const o = c.createOscillator(); o.type = 'sawtooth'; const f = rnd(70, 120); o.frequency.setValueAtTime(f, now); o.frequency.linearRampToValueAtTime(f * rnd(1.2, 1.6), now + .5); o.frequency.linearRampToValueAtTime(f * 1.05, now + .9);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = rnd(500, 800); bp.Q.value = 9; const am = c.createOscillator(), ag = c.createGain(); am.frequency.value = rnd(18, 30); ag.gain.value = .5; am.connect(ag); ag.connect(G.gain);
+    o.connect(bp); bp.connect(G); const end = env(.15, .45, .35, .55); o.start(now); o.stop(end); am.start(now); am.stop(end); return; }
+  if (kind === 'oars'){ for (let k = 0; k < 2; k++){ const t0 = now + k * .7, s = c.createBufferSource(); s.buffer = SND.nb; const bp = c.createBiquadFilter(); bp.type = 'lowpass'; bp.frequency.value = 900; const og = c.createGain();
+      og.gain.setValueAtTime(0, t0); og.gain.linearRampToValueAtTime(vol * .6, t0 + .08); og.gain.exponentialRampToValueAtTime(.0001, t0 + .45); s.connect(bp); bp.connect(og); og.connect(P || SND.out); s.start(t0, Math.random()); s.stop(t0 + .5); } return; }
+  if (kind === 'bleat'){ const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = rnd(380, 520); const vb = c.createOscillator(), vg = c.createGain(); vb.frequency.value = 7; vg.gain.value = 25; vb.connect(vg); vg.connect(o.frequency);
+    const lp = c.createBiquadFilter(); lp.type = 'bandpass'; lp.frequency.value = 900; lp.Q.value = 3; o.connect(lp); lp.connect(G); const end = env(.04, .25, .2, .4); o.start(now); o.stop(end); vb.start(now); vb.stop(end); }
+}
+function ambSound(kind, x, z, g, near){ const dist = Math.hypot(x - V.x, z - V.z), zoom = 1 - sst(near * 1.2, near * 4, V.d), prox = 1 - sst(V.d * .3 + near * .3, V.d * 1.2 + near, dist); const vv = g * zoom * prox; if (vv < .03) return;
+  const sp = new THREE.Vector3(x, .1, z).project(X.camera); play(kind, vv, sp.x); }
+
+// t204: the ocean is one 9000 km quad (2 triangles); its interpolated depth is too coarse up close and the sea surface was drawn over
+// low hulls (decks, shields, oars, fishing boats, rowboats). Swap in a subdivided plane with the same extent (cells ~37 km).
+function oceanFix(){ let n = 0; X.scene.traverse((o) => { const g = o.geometry, pr = g && g.parameters;
+  if (o.isMesh && o.renderOrder === 2 && o.material && o.material.uniforms && o.material.uniforms.watTex && pr && pr.width === 9000 && pr.widthSegments === 1){
+    const q = new THREE.PlaneGeometry(9000, 9000, 240, 240); q.rotateX(-Math.PI / 2); q.translate(512, 0, 384); o.geometry = q; g.dispose(); n++; } }); DIAG.oceanFix = n; }
 // ------------------------------------------------------------ build
 function build(){
+  try { oceanFix(); } catch (e){ DIAG.oceanErr = String(e); }
   PS = {foam: new PSys(5000, {horizontal: true, soft: 1.2, ro: 5}), puff: new PSys(3000, {soft: 1.4, ro: 8}), glow: new PSys(2500, {additive: true, soft: 2.2, ro: 9})};
   const am = animMat(), sm = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
   const mk = (geo, mat, n, sc) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const ia = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); ia.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iAnim', ia); im.userData.ia = ia; im.userData.sc = sc;
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); im.instanceColor.setUsage(THREE.DynamicDrawUsage); X.scene.add(im); return im; };
-  for (const k of ['merch', 'navy', 'pirate', 'fish']) IM[k] = mk(shipGeo(k), sm, k === 'fish' ? 400 : 160, 1);
-  for (const k of ['wagon', 'merch_c', 'ox', 'rider', 'army', 'walk']){ const c = cartGeo(k === 'merch_c' ? 'merch' : k); IM['c_' + k] = mk(c.geo, am, k === 'army' || k === 'rider' ? 700 : 500, 1); IM['c_' + k].userData.len = c.len; }
-  buildRoads(); for (let i = 0; i < 260; i++) CARS.push(newCar());
+  for (const k of ['merch', 'navy', 'pirate', 'fish']) IM[k] = mk(shipGeo(k), sm, k === 'fish' ? 900 : 360, 1);
+  const om = animMat2(3.2); IM.cog = mk(shipGeo2('cog'), sm, 360, 1); IM.barge = mk(shipGeo2('barge'), sm, 200, 1);
+  for (const k of ['galley', 'longship', 'row']) IM[k] = mk(shipGeo2(k), om, k === 'row' ? 600 : 240, 1);
+  const fm = animMat2(6.0); { const f = footGeo(); IM.c_foot = mk(f.geo, fm, 3000, 1); IM.c_foot.userData.len = f.len; const bn = bannerGeo(); IM.c_banner = mk(bn.geo, am, 400, 1); IM.c_banner.userData.len = bn.len; }
+  IM.tent = mk(tentGeo(), sm, 900, 1); IM.tent2 = mk(tent2Geo(), sm, 900, 1); IM.fire = mk(fireGeo(), sm, 200, 1); IM.sheep = mk(sheepGeo(false), am, 2500, 1); IM.cow = mk(sheepGeo(true), am, 1200, 1);
+  IM.bird = mk(birdGeo(), birdMat(), 500, 1);
+  for (const k of ['wagon', 'merch_c', 'ox', 'rider', 'army', 'walk']){ const c = cartGeo(k === 'merch_c' ? 'merch' : k); IM['c_' + k] = mk(c.geo, am, k === 'walk' ? 1600 : 1300, 1); IM['c_' + k].userData.len = c.len; }
+  buildRoads(); for (let i = 0; i < 1000; i++) CARS.push(newCar());
   for (const c of CARS){ stepCar(c, 0); }
-  buildFish();
+  buildFish(); buildCamps(); buildHerds(); try { buildBarges(); } catch (e){ DIAG.riverErr = String(e); }
   ready = true;
   // sea lanes: computed in slices so the first frames stay smooth
   const jobs = [];
@@ -478,12 +675,22 @@ function build(){
   });
   jobs.push(() => {
     readyLanes = true; let tot = 0; for (const l of LANES) tot += l.tot;
-    for (const l of LANES){ const n = Math.max(1, Math.round(l.tot / tot * 46)); for (let i = 0; i < n; i++){ const s = newShip('merch', l); SHIPS.push(s);
-      if (Math.random() < .2){ const e = newShip('navy', l); e.lead = s; s.escort = e; SHIPS.push(e); } } }
+    const DENS = [.35, .6, 1, 1, 1.6, 2.6, 3.4];   // some lanes crowded, some nearly empty
+    for (const l of LANES){ l.dens = /coast/.test(l.name) ? 2.2 : DENS[(l.id * 5 + 3) % DENS.length]; const north = l.a.z < 200 || l.b.z < 200, south = l.a.z > 1000 || l.b.z > 1000;
+      const n = Math.max(1, Math.round(l.tot / tot * 380 * l.dens));
+      for (let i = 0; i < n; i++){ const r = Math.random(); const kind = north && r < .35 ? 'longship' : south && r < .3 ? 'galley' : r < .5 ? 'merch' : r < .78 ? 'cog' : r < .9 ? 'galley' : 'longship';
+        const s = newShip(kind, l); SHIPS.push(s);
+        if ((kind === 'merch' || kind === 'cog') && Math.random() < .2){ const e = newShip('navy', l); e.lead = s; s.escort = e; SHIPS.push(e); }
+        if (kind === 'merch' && Math.random() < .18){ for (let q = 0; q < 2; q++){ const c2 = newShip(Math.random() < .5 ? 'cog' : 'merch', l, clamp(s.s - 1.4 * (q + 1), 0, l.tot)); c2.rev = s.rev; c2.v = s.v; c2.off = s.off; SHIPS.push(c2); } } } }
+    for (let k = 0; k < 14; k++){ const l = LANES[(Math.random() * LANES.length) | 0]; const s = newShip('navy', l); SHIPS.push(s); }   // patrols
+    // ships riding at anchor off every harbour (static, cheap) - harbours feel busy
+    for (const nd of NODES){ if (!nd.h) continue; const n = 6 + ((Math.random() * 9) | 0);
+      for (let k = 0, tries = 0; k < n && tries < 80; tries++){ const a = rnd(0, TAU), r = rnd(.8, 4.5), x = nd.x + Math.cos(a) * r, z = nd.z + Math.sin(a) * r; if (!clearAt(x, z, .45) || Hm(x, z) > -.04 || !wet(x + .5, z) || !wet(x - .5, z) || !wet(x, z + .5) || !wet(x, z - .5)) continue;
+        const kind = ['merch', 'cog', 'cog', 'galley', 'longship', 'navy'][(Math.random() * 6) | 0]; ANCH.push({kind, x, z, yaw: rnd(0, TAU), ph: rnd(0, 9), len: newShip(kind, LANES[0]).len, state: 'dock', sink: 0, smoke: 0, foamT: 0}); k++; } }
     for (const s of SHIPS) stepShip(s, 0);
     // pirates haunt the open-sea stretches of the long lanes (homes = mid-lane points pushed offshore)
     const long = LANES.filter((l) => l.tot > 300);
-    for (let k = 0; k < 7 && long.length; k++){ const l = long[k % long.length]; at(l, l.tot * rnd(.3, .7), _p); const p = openSeaPt(_p.x, _p.z, 40); if (!p) continue;
+    for (let k = 0; k < 11 && long.length; k++){ const l = long[k % long.length]; at(l, l.tot * rnd(.3, .7), _p); const p = openSeaPt(_p.x, _p.z, 40); if (!p) continue;
       PIR.push({kind: 'pirate', x: p[0], z: p[1], yaw: rnd(0, TAU), hx: _p.x, hz: _p.z, hl: l, state: 'roam', scan: 0, cool: rnd(20, 90), ph: rnd(0, 9), len: .46, foamT: 0, sink: 0, vis: false, ln: null, s: 0}); }
   });
   let ji = 0; const run = () => { const t0 = performance.now(); while (ji < jobs.length && performance.now() - t0 < 25){ try { jobs[ji](); } catch (e){ console.warn('life job', ji, e); } ji++; } if (ji < jobs.length) setTimeout(run, 30); };
@@ -509,6 +716,9 @@ function tick(dt){
   for (const c of CARS) stepCar(c, dt);
   for (const f of FISH) stepFish(f, dt);
   if (readyLanes){ for (const s of SHIPS) stepShip(s, dt); for (const p of PIR) stepPirate(p, dt); }
+  for (const b of BARGES) stepBarge(b, dt);
+  if (V.d < 60) for (const h of HERDS){ if (Math.abs(h.x - V.x) < 40 && Math.abs(h.z - V.z) < 40) stepHerd(h, dt); }
+  stepFlocks(dt);
   for (const s of SHIPS) if (s.state === 'help' && s.tgt && s.tgt.state !== 'fight'){ s.state = 'sail'; }
   beasts(dt);
   for (const k in IM) if (IM[k].isInstancedMesh) IM[k].count = 0;
@@ -519,8 +729,9 @@ function tick(dt){
   const drawShip = (s, im, sc) => {
     const sink = s.sink > 0 ? s.sink / 16 : 0, roll = Math.sin(T * .9 + s.ph) * .035 + sink * .9, pitch = Math.sin(T * 1.2 + s.ph * 1.7) * .02 + sink * .25;
     const y = Math.sin(T * 1.3 + s.ph) * .004 - sink * .32;
-    put(im, s.x, y, s.z, s.yaw, roll, pitch, sc);   // (Euler: x = roll about the length axis after yaw)
     const moving = s.state === 'sail' || s.state === 'roam' || s.state === 'chase' || s.state === 'flee' || s.state === 'help' || s.wp;
+    put(im, s.x, y, s.z, s.yaw, roll, pitch, sc, s.ph, moving ? 1 : 0);   // (Euler: x = roll about the length axis after yaw)
+    if (V.d < 30 && !sink){ if (Math.random() < dt / 9) ambSound('creak', s.x, s.z, s.kind === 'row' || s.kind === 'fish' ? .35 : .6, 2); if (moving && (s.kind === 'galley' || s.kind === 'longship' || s.kind === 'row') && Math.random() < dt / 2.5) ambSound('oars', s.x, s.z, .4, 1.5); }
     if (moving && !sink && V.d < 300){ s.foamT -= dt; if (s.foamT <= 0){ s.foamT = .28; const ca = Math.cos(s.yaw), sa = Math.sin(s.yaw), bx = s.x - ca * sc * .45, bz = s.z - sa * sc * .45;
         FX.foam.push({x: bx, z: bz, vx: -sa * .012, vz: ca * .012, s0: sc * .18, s1: sc * .7, age: 0, life: 7, a: .42}); FX.foam.push({x: bx, z: bz, vx: sa * .012, vz: -ca * .012, s0: sc * .18, s1: sc * .7, age: 0, life: 7, a: .42});
         if (s.kind !== 'fish') FX.foam.push({x: s.x + ca * sc * .5, z: s.z + sa * sc * .5, vx: 0, vz: 0, s0: sc * .12, s1: sc * .3, age: 0, life: 1.5, a: .5}); } }
@@ -529,18 +740,25 @@ function tick(dt){
     const dd = Math.hypot(s.x - V.x, s.z - V.z); pShip = Math.max(pShip, 1 - sst(.3, 2.6, dd));
   };
   if (shipR){
-    for (const s of SHIPS){ if (!s.alive || !shipVis(s) || !readyLanes) continue; drawShip(s, s.kind === 'navy' ? IM.navy : IM.merch, s.len); }
+    for (const s of SHIPS){ if (!s.alive || !shipVis(s) || !readyLanes) continue; drawShip(s, IM[s.kind] || IM.merch, s.len); }
+    if (V.d < 260) for (const a of ANCH){ if (!shipVis(a)) continue; a.yaw += Math.sin(T * .05 + a.ph) * dt * .02; drawShip(a, IM[a.kind] || IM.merch, a.len); }
+    if (V.d < 200) for (const b of BARGES){ if (Math.abs(b.x - V.x) > shipR * .8 || Math.abs(b.z - V.z) > shipR * .8) continue; drawShip(b, IM.barge, b.len); }
     for (const p of PIR){ if (!shipVis(p)) continue; drawShip(p, IM.pirate, p.len); }
-    if (V.d < 220) for (const f of FISH){ if (Math.abs(f.x - V.x) > shipR * .7 || Math.abs(f.z - V.z) > shipR * .7) continue; f.state = f.wait > 0 ? 'wait' : 'sail'; drawShip(f, IM.fish, f.len); }
+    if (V.d < 220) for (const f of FISH){ if (Math.abs(f.x - V.x) > shipR * .7 || Math.abs(f.z - V.z) > shipR * .7) continue; f.state = f.wait > 0 ? 'wait' : 'sail'; drawShip(f, f.kind === 'row' ? IM.row : IM.fish, f.len); }
   }
   // ---- carts / riders / walkers (close zoom only)
   const carR = fp ? 6 : V.d < 140 ? Math.max(10, V.d * 1.7) : 0;
   if (carR){
     for (const c of CARS){ if (Math.abs(c.x - V.x) > carR || Math.abs(c.z - V.z) > carR) continue;
-      const key = c.kind === 'merch' ? 'c_merch_c' : 'c_' + c.kind, im = IM[key], len = im.userData.len, S = (c.kind === 'walk' ? .045 : .16) / len * (c.kind === 'walk' ? 1.2 : len / 6.2);
-      const moving = c.wait > 0 ? 0 : 1, gap = (len + (c.kind === 'army' ? .4 : 1.2)) * S;
-      for (let i = 0; i < c.n; i++){ let x = c.x, z = c.z, yaw = c.yaw; if (i){ const q = trailAt(c, gap * i); if (!q) break; x = q[0]; z = q[1]; yaw = q[2]; }
-        const y = groundY(x, z); put(im, x, y, z, yaw, 0, 0, S, c.ph + i * 1.3, moving, c.tint);
+      const army = c.kind === 'army', key = c.kind === 'merch' ? 'c_merch_c' : 'c_' + c.kind; let im = IM[key]; const len = im.userData.len, S = (c.kind === 'walk' ? .045 : .16) / len * (c.kind === 'walk' ? 1.2 : len / 6.2);
+      const moving = c.wait > 0 ? 0 : 1, gap = (len + (army ? .4 : 1.2)) * S, SF = .05, gapF = .018;
+      if (army && moving && V.d < 45 && Math.random() < dt * 1.6) ambSound('drum', c.x, c.z, .5, 3);
+      let dist = 0;
+      for (let i = 0; i < c.n; i++){ let x = c.x, z = c.z, yaw = c.yaw; let ki = im, Si = S;
+        if (army){ const ban = i === 0 || i % 9 === 0, rider = !ban && i % 9 < 2; ki = ban ? IM.c_banner : rider ? IM.c_army : IM.c_foot; Si = ban || rider ? S : SF; if (i){ dist += ban || rider ? gap : (i % 3 === 0 ? gapF * 2.6 : 0); } }
+        else dist = gap * i;
+        if (i){ const q = trailAt(c, dist); if (!q) break; x = q[0]; z = q[1]; yaw = q[2]; if (army && ki === IM.c_foot){ const lat = ((i % 3) - 1) * .02, nx = -Math.sin(yaw), nz = Math.cos(yaw); x += nx * lat; z += nz * lat; } }
+        const y = groundY(x, z); put(ki, x, y, z, yaw, 0, 0, Si, c.ph + i * 1.3, moving, c.tint);
         if (moving && i === c.n - 1 && c.kind !== 'walk' && V.d < 60 && Math.random() < dt * 2.2 && y > .03){ const ca = Math.cos(yaw), sa = Math.sin(yaw); const back = len * S * .6;
           FX.puff.push({x: x - ca * back, y: y + .01, z: z - sa * back, vx: rnd(-.002, .002), vy: .004, vz: rnd(-.002, .002), s0: S * .9, s1: S * 3.5, age: 0, life: 2.6, r: .6, g: .52, b: .4, a: .28}); }
         if (nk > .02 && c.lamp && i === 0 && c.kind !== 'walk') { const ca = Math.cos(yaw), sa = Math.sin(yaw); lamp(x + ca * len * S * .45, y + 2.2 * S, z + sa * len * S * .45, nk * .9); }
@@ -548,6 +766,26 @@ function tick(dt){
       pCar = Math.max(pCar, (1 - sst(.15, 1.4, Math.hypot(c.x - V.x, c.z - V.z))) * (c.kind === 'walk' ? .3 : 1));
     }
   }
+  // ---- camps (tents + campfire + smoke; glow at night)
+  if (V.d < 160){ const R = Math.max(8, V.d * 1.6);
+    for (const c of CAMPS){ if (Math.abs(c.x - V.x) > R || Math.abs(c.z - V.z) > R) continue;
+      const near = V.d < 70;
+      if (near){ for (const t of c.tents){ put(t[3] ? IM.tent2 : IM.tent, t[0], groundY(t[0], t[1]) - .002, t[1], t[2], 0, 0, .03, 0, 0, .9 + (t[2] % .2)); }
+        put(IM.fire, c.x, c.y, c.z, c.ph, 0, 0, .022); }
+      const fl = .75 + .25 * Math.sin(T * 11 + c.ph) * Math.sin(T * 7.3 + c.ph * 2);
+      if (near) lamp(c.x, c.y + .008, c.z, (.35 + nk * .9) * fl, 1.15);
+      c.smokeT -= dt; if (c.smokeT <= 0){ c.smokeT = near ? .5 : 1.2; FX.puff.push({x: c.x + rnd(-.004, .004), y: c.y + .01, z: c.z + rnd(-.004, .004), vx: .004 + rnd(-.002, .002), vy: .022, vz: rnd(-.002, .002), s0: .012, s1: .12, age: 0, life: rnd(7, 10), r: .55, g: .54, b: .53, a: .38}); }
+      if (V.d < 14 && Math.random() < dt * 5) ambSound('crackle', c.x, c.z, .45 * fl, .8); } }
+  // ---- herds near farms
+  if (V.d < 45){ const hs = clamp(V.d / 10, 1, 2); for (const h of HERDS){ if (Math.abs(h.x - V.x) > 30 || Math.abs(h.z - V.z) > 30) continue; const im = h.cow ? IM.cow : IM.sheep;
+      for (const a of h.an) put(im, a.x, groundY(a.x, a.z) - .001, a.z, a.yaw, 0, 0, (h.cow ? .03 : .024) * hs, a.ph, a.v ? .5 : 0, .92 + (a.ph % .16));
+      if (V.d < 10 && !h.cow && Math.random() < dt / 25) ambSound('bleat', h.x, h.z, .3, .6); } }
+  // ---- birds
+  for (const f of FLOCKS){ const gy = f.gull ? 0 : Math.max(0, Hm(f.x, f.z)); const ca = Math.cos(f.yaw), sa = Math.sin(f.yaw);
+    for (const b of f.B){ const t = f.ph * .3 + b.ph, ox = (b.ox + Math.sin(t) * .3) * f.spread, oz = (b.oz + Math.cos(t * .8) * .3) * f.spread, oy = (b.oy * .4 + Math.sin(t * 1.7) * .15) * f.spread;
+      const x = f.x + ox * ca - oz * sa, z = f.z + ox * sa + oz * ca, glide = f.gull && Math.sin(t * .7) > .2 ? 1 : 0;
+      put(IM.bird, x, gy + f.alt + oy, z, f.yaw + Math.sin(t) * .25, 0, Math.sin(t * .9) * .2, ((f.gull ? .011 : .008) * b.r + .004) * clamp(V.d / 6, 1, 4), b.ph * 3, glide, f.gull ? 1 : .13); }
+    f.call -= dt; if (f.call <= 0){ f.call = f.gull ? rnd(3, 9) : rnd(6, 16); ambSound(f.gull ? 'gull' : 'crow', f.x, f.z, f.gull ? .45 : .3, 2); } }
   PROBE.ship = pShip; PROBE.car = pCar;
   // ---- particles
   const sun = nk > .5 ? .35 : 1 - nk * .65;
@@ -573,6 +811,10 @@ export function init(ctx){
     carDbg: (i) => { const c = CARS[i]; at(c.e, c.rev ? c.e.tot - c.s : c.s, _p); return {x: c.x, z: c.z, px: _p.x, pz: _p.z, s: c.s, tot: c.e.tot, rev: c.rev, t: c.e.t, n: c.n, wait: c.wait, trail: c.trail.length, tr0: c.trail[0], p0: c.e.p[0], gy: groundY(c.x, c.z), h: Hm(c.x, c.z)}; }, carIdx: () => CARS.findIndex((c) => (c.kind === 'wagon') && c.n > 1 && c.e.t === 'trade'),
     sim: (sec) => { const dt = .1; for (let t = 0; t < sec; t += dt){ T += dt; for (const c of CARS) stepCar(c, dt); for (const f of FISH) stepFish(f, dt); if (readyLanes){ for (const s2 of SHIPS) stepShip(s2, dt); for (const p of PIR) stepPirate(p, dt); } } return PIR.map((p) => p.state); },
     fights: () => PIR.filter((p) => p.state === 'chase' || p.state === 'fight').map((p) => ({st: p.state, x: p.x, z: p.z, vx: p.vic && p.vic.x, vz: p.vic && p.vic.z})),
+    bench: (n = 30) => { const t0 = performance.now(); for (let i = 0; i < n; i++) tick(1 / 60); const tk = (performance.now() - t0) / n; let inst = 0, dc = 0; for (const k in IM) if (IM[k].isInstancedMesh && IM[k].count){ inst += IM[k].count; dc++; } return {tickMs: +tk.toFixed(2), inst, dc, vis: Object.fromEntries(Object.entries(IM).filter(([, v]) => v.isInstancedMesh && v.count).map(([k, v]) => [k, v.count]))}; },
+    life2: () => ({oceanFix: DIAG.oceanFix, oceanErr: DIAG.oceanErr, barges: BARGES.length, rivers: DIAG.rivers, riverCells: DIAG.riverCells, riverErr: DIAG.riverErr, camps: CAMPS.length, herds: HERDS.length, flocks: FLOCKS.length, anch: ANCH.length, ships: SHIPS.length, kinds: SHIPS.reduce((o, s) => (o[s.kind] = (o[s.kind] || 0) + 1, o), {}), armies: CARS.filter((c) => c.kind === 'army').length, cars: CARS.length, fish: FISH.length}),
+    camp: (i) => CAMPS[i] && {x: CAMPS[i].x, z: CAMPS[i].z}, herd: (i) => HERDS[i] && {x: HERDS[i].x, z: HERDS[i].z}, anch: (i) => ANCH[i] && {x: ANCH[i].x, z: ANCH[i].z}, barge: (i) => BARGES[i] && {x: BARGES[i].x, z: BARGES[i].z}, army: () => { const c = CARS.find((q) => q.kind === 'army'); return c && {x: c.x, z: c.z, n: c.n}; }, shipK: (k, j = 0) => { const L = SHIPS.filter((q) => q.kind === k && q.state === 'sail' && !q.sink); const s = L[j % Math.max(1, L.length)]; return s && {x: s.x, z: s.z, yaw: s.yaw, sink: s.sink, st: s.state}; },
+    _snd: () => { const out = {}; for (const k of ['gull', 'crow', 'crackle', 'drum', 'creak', 'oars', 'bleat']){ try { SND.last[k] = 0; play(k, .5, 0, true); out[k] = 'ok'; } catch (e){ out[k] = String(e); } } return [out, SND.ctx && SND.ctx.state]; },
     _beast: (k, t) => { if (k === 'dragon'){ BEAST.nextD = 0; if (t != null) BEAST.dbgT = t; } if (k === 'serpent') BEAST.nextS = 0; }};   // test hook only (console), no UI
   return {tick, probe, api};
 }
