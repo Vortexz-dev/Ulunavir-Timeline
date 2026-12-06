@@ -82,3 +82,14 @@ body.fx-lite .kp-b.kp-ink{box-shadow:0 1px 3px #6b4a2022}
 .kp-b .kp-q{margin:6px 0;padding:6px 10px;border-left:3px solid #b58a3c;background:#b58a3c14;border-radius:0 8px 8px 0;font-style:italic;color:#4a2c10}
 .kp-link.kp-l-yer i{color:#2f6b5a}
 @media (prefers-reduced-motion:reduce){.kp-head .kp-riddle.on svg{animation:none}}
+/* t204: per-answer speaker button (Gemini voice) */
+.kp-m .kp-b{display:flow-root}
+.kp-spk{float:right;display:inline-grid;place-items:center;width:26px;height:26px;margin:3px 0 0 8px;padding:0;border-radius:50%;border:1px solid #b58a3c;background:linear-gradient(180deg,#f6e7c3,#e9d3a1);color:#5a3a14;cursor:pointer;box-shadow:0 1px 3px #5a3a1430;transition:transform .15s,box-shadow .2s}
+.kp-spk svg{width:15px;height:15px}
+.kp-spk:hover,.kp-spk:focus-visible{box-shadow:0 0 0 1px #e2b45a,0 2px 8px #b58a3c66;transform:translateY(-1px);outline:none}
+.kp-spk.loading{animation:kpSpin 1s linear infinite;border-style:dashed;opacity:.85}
+.kp-spk.playing{background:linear-gradient(180deg,#e2b45a,#c08a2c);color:#2a1706;animation:kpPulse 1.6s ease-in-out infinite}
+.kp-vnote{clear:both;margin-top:4px;font:italic 12px/1.3 Cormorant,Georgia,serif;color:#8a5a22}
+@keyframes kpSpin{to{transform:rotate(360deg)}}
+@keyframes kpPulse{50%{box-shadow:0 0 0 5px #e2b45a44}}
+@media (prefers-reduced-motion:reduce){.kp-spk.loading,.kp-spk.playing{animation:none}}

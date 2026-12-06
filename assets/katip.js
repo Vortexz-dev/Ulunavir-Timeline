@@ -189,7 +189,7 @@ function bubble(r, text, anim, rel){
   if (r === 'm') row.innerHTML = '<img class="kp-av" src="' + AV + '" alt="" width="30" height="30">';
   var b = document.createElement('div'); b.className = 'kp-b';
   if (r === 'u') b.textContent = text; else b.innerHTML = md(text) + relHTML(rel);
-  row.appendChild(b); log.appendChild(row); scroll(); return b;
+  row.appendChild(b); log.appendChild(row); scroll(); if (r === 'm' && text && typeof Voice !== 'undefined') Voice.attach(b, text); return b;
 }
 function scroll(){ log.scrollTop = log.scrollHeight; }
 function render(){
@@ -254,7 +254,7 @@ function ask(q){
         var t = wr.text().trim();
         if (t){ var m0 = {r:'m', t:t};
           if (!/\[\[\s*kart\s*:|⟦\s*kart\s*:/i.test(t) || !b.querySelector('.kp-l-kart')){ var rel = relatedCards(lastIds, t); if (rel.length){ m0.rel = rel; b.insertAdjacentHTML('beforeend', relHTML(rel)); scroll(); } }
-          st.msgs.push(m0); save(); Voice.say(t); }
+          st.msgs.push(m0); save(); Voice.attach(b, t); Voice.say(t); }
         else { b.innerHTML = md(errText(failed ? 'x' : 'x')); }
         busy = false; sendB.disabled = false;
       });
@@ -281,39 +281,107 @@ function ask(q){
 }
 
 
-// ---------------------------------------------------------------- t200: voice (browser SpeechSynthesis, off by default)
+// ---------------------------------------------------------------- t204: voice — Gemini TTS (Charon, via the worker, cached per text) + WebAudio warmth/reverb;
+// browser Turkish voice only as fallback. Audio is requested ONLY when the user clicks a speaker button (or has switched auto-read on).
+var TTS_API = API.replace(/\/chat$/, '/tts');
 var Voice = (function(){
-  var S = window.speechSynthesis, ok = !!(S && window.SpeechSynthesisUtterance), KEY = 'ulv-katip-voice', on = false, vb = panel.querySelector('.kp-voice');
-  try { on = ok && localStorage.getItem(KEY) === '1'; } catch(e){}
-  function voice(){
-    var vs = S.getVoices() || [], tr = vs.filter(function(v){ return /^tr(\b|[-_])/i.test(v.lang); });
-    var male = tr.filter(function(v){ return /tolga|cem|ahmet|emre|male|erkek/i.test(v.name); });
-    return male[0] || tr.filter(function(v){ return /google|microsoft|natural|online/i.test(v.name); })[0] || tr[0] || null;
-  }
+  var S = window.speechSynthesis, sOK = !!(S && window.SpeechSynthesisUtterance), KEY = 'ulv-katip-voice', on = false, vb = panel.querySelector('.kp-voice');
+  try { on = localStorage.getItem(KEY) === '1'; } catch(e){}
+  var AC = null, IR = null, cache = {}, cur = null, seq = 0, quotaUntil = 0, held = false;
   function plain(t){
     return String(t).replace(/\[\[\s*(?:kart|tag|yer)\s*:[^|\]]*\|([^\]]*)\]\]/gi, '$1').replace(/\[\[[^\]]*\]\]|⟦[^⟧]*⟧/g, '')
       .split('\n').filter(function(l){ return !/^\s*[—–-]{1,2}\s*(Defter|Kumlarda)/i.test(l); }).join('\n')
-      .replace(/[*_#>`▒]+/g, ' ').replace(/^\s*[-•]\s+/gm, '').replace(/\s+/g, ' ').trim();
+      .replace(/[*_#>`▒]+/g, ' ').replace(/^\s*[-•]\s+/gm, '').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
   }
-  function parts(t){   // Chrome stops long utterances; speak sentence groups of <= ~220 chars
-    var out = [], cur = ''; (t.match(/[^.!?…]+[.!?…]*["”’]?\s*/g) || [t]).forEach(function(x){ if ((cur + x).length > 220 && cur){ out.push(cur); cur = ''; } cur += x; });
-    if (cur.trim()) out.push(cur); return out;
+  // ---- WebAudio chain: low warmth + softened highs + short dark hall reverb (kept subtle so words stay clear)
+  function ctx(){ if (!AC){ var C = window.AudioContext || window.webkitAudioContext; if (!C) return null; try { AC = new C(); } catch(e){ return null; } } if (AC.state === 'suspended') AC.resume(); return AC; }
+  function ir(c){
+    if (IR) return IR; var sr = c.sampleRate, n = Math.floor(sr * 1.9), pre = Math.floor(sr * .028), b = c.createBuffer(2, n + pre, sr), e = 0;
+    for (var ch = 0; ch < 2; ch++){ var d = b.getChannelData(ch), lp = 0;
+      for (var k = 0; k < n; k++){ var t = k / sr, x = (Math.random() * 2 - 1) * Math.exp(-t * 6.9 / 1.9); lp += (x - lp) * 0.38; d[pre + k] = 0.5 * x + 0.5 * lp; e += d[pre + k] * d[pre + k]; } }
+    var g = 1 / Math.sqrt(e / 2); for (var c2 = 0; c2 < 2; c2++){ var dd = b.getChannelData(c2); for (var q = 0; q < dd.length; q++) dd[q] *= g; }
+    return (IR = b);
   }
-  function say(t){
-    if (!ok || !on) return; t = plain(t); if (!t) return;
-    S.cancel(); var v = voice();
-    parts(t).forEach(function(x){ var u = new SpeechSynthesisUtterance(x.trim()); u.lang = v ? v.lang : 'tr-TR'; if (v) u.voice = v; u.pitch = 0.45; u.rate = 0.82; u.volume = 1; S.speak(u); });
+  function hold(on2){ try { if (window.__ulvAudioHold && on2 !== held){ window.__ulvAudioHold(on2); held = on2; } } catch(e){} }
+  function ui(btn, state){ if (!btn) return; btn.classList.toggle('loading', state === 'load'); btn.classList.toggle('playing', state === 'play'); btn.setAttribute('aria-pressed', state === 'play' ? 'true' : 'false');
+    btn.title = state === 'play' ? 'Sesi durdur' : state === 'load' ? 'Kumlar çözülüyor…' : 'Pirdevis’in sesiyle dinle'; }
+  function stop(){
+    seq++;
+    if (cur){ var c = cur; cur = null; try { c.src.onended = null; c.src.stop(); } catch(e){} try { c.out.disconnect(); } catch(e){} ui(c.btn, 'idle'); }
+    if (sOK) try { S.cancel(); } catch(e){}
+    hold(false); log.querySelectorAll('.kp-spk.loading,.kp-spk.playing').forEach(function(b){ ui(b, 'idle'); });
   }
-  function stop(){ if (ok) try { S.cancel(); } catch(e){} }
-  function sync(){ if (!vb) return; vb.setAttribute('aria-pressed', on ? 'true' : 'false'); vb.classList.toggle('on', on); vb.title = 'Pirdevis’in sesi (' + (on ? 'açık' : 'kapalı') + ')'; }
-  if (!ok){ if (vb) vb.hidden = true; }
-  else {
-    if (S.onvoiceschanged !== undefined) S.addEventListener ? S.addEventListener('voiceschanged', function(){}) : 0;
-    vb.addEventListener('click', function(){ on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch(e){} sync(); if (on) say('Sesim artık kumlardan yükselecek, ölümlü.'); else stop(); });
+  function fetchBuf(text){
+    if (cache[text]) return Promise.resolve(cache[text]);
+    var c = ctx(); if (!c) return Promise.reject({code: 'noaudio'});
+    return fetch(TTS_API, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({t: text})}).then(function(r){
+      if (!r.ok) return r.json().catch(function(){ return {}; }).then(function(j){ throw {code: j.err || (r.status === 429 ? 'quota' : 'x')}; });
+      var ct = r.headers.get('content-type') || ''; if (!/audio/i.test(ct)) throw {code: 'x'};
+      return r.arrayBuffer();
+    }).then(function(ab){
+      return new Promise(function(res, rej){ var p = c.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
+    }).then(function(buf){ if (!buf || buf.duration < 0.4) throw {code: 'x'}; var k = Object.keys(cache); if (k.length > 6) delete cache[k[0]]; cache[text] = buf; return buf; });
+  }
+  function playBuf(buf, btn, my){
+    var c = ctx(); if (my !== seq) return;
+    var src = c.createBufferSource(); src.buffer = buf;
+    var lo = c.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 180; lo.gain.value = 3;
+    var hi = c.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 6500; hi.gain.value = -3;
+    var dry = c.createGain(); dry.gain.value = 0.88; var wet = c.createGain(); wet.gain.value = 0.30; var cv = c.createConvolver(); cv.buffer = ir(c);
+    var comp = c.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 2.2; comp.attack.value = 0.01; comp.release.value = 0.25;
+    var master = c.createGain(); master.gain.value = 0.95;
+    src.connect(lo); lo.connect(hi); hi.connect(dry); hi.connect(cv); cv.connect(wet); dry.connect(comp); wet.connect(comp); comp.connect(master); master.connect(c.destination);
+    cur = {src: src, out: master, btn: btn}; ui(btn, 'play'); hold(true);
+    src.onended = function(){ var me = cur; setTimeout(function(){ if (cur === me){ cur = null; try { master.disconnect(); } catch(e){} hold(false); } }, 1900); ui(btn, 'idle'); };
+    src.start();
+  }
+  // ---- fallback: best available browser Turkish voice
+  function bvoice(){
+    var vs = (S.getVoices() || []).filter(function(v){ return /^tr([-_]|$)/i.test(v.lang); }); if (!vs.length) return null;
+    function sc(v){ var n = v.name, x = 0; if (/natural|neural|online/i.test(n)) x += 6; if (/google/i.test(n)) x += 4; if (/tolga|ahmet|cem|emre|male|erkek/i.test(n)) x += 5; if (/emel|filiz|female|kad[ıi]n/i.test(n)) x -= 3; if (!v.localService) x += 1; return x; }
+    return vs.sort(function(a, b){ return sc(b) - sc(a); })[0];
+  }
+  function browserSay(text, btn, my){
+    if (!sOK){ ui(btn, 'idle'); return; }
+    S.cancel(); var v = bvoice(), parts = [], cur2 = '';
+    (text.match(/[^.!?…\n]+[.!?…]*["”’]?\s*/g) || [text]).forEach(function(x){ if ((cur2 + x).length > 200 && cur2){ parts.push(cur2); cur2 = ''; } cur2 += x; }); if (cur2.trim()) parts.push(cur2);
+    hold(true); ui(btn, 'play');
+    parts.forEach(function(x, i){ var u = new SpeechSynthesisUtterance(x.trim()); u.lang = v ? v.lang : 'tr-TR'; if (v) u.voice = v; u.pitch = 0.78; u.rate = 0.82; u.volume = 1;
+      if (i === parts.length - 1){ u.onend = u.onerror = function(){ if (my === seq){ ui(btn, 'idle'); hold(false); } }; } S.speak(u); });
+  }
+  function note(btn, msg){
+    if (!btn) return; var b = btn.parentNode, n = b && b.querySelector('.kp-vnote');
+    if (!msg){ if (n) n.remove(); return; }
+    if (!n && b){ n = document.createElement('div'); n.className = 'kp-vnote'; b.appendChild(n); } if (n) n.textContent = msg;
+  }
+  function speak(raw, btn){
+    var text = plain(raw); if (!text) return; stop(); var my = seq;
+    if (Date.now() < quotaUntil){ note(btn, 'Pirdevis’in gerçek sesi bugünlük dinleniyor; tarayıcı sesi okuyor.'); return browserSay(text, btn, my); }
+    ui(btn, 'load'); note(btn, '');
+    fetchBuf(text).then(function(buf){ if (my !== seq) return; playBuf(buf, btn, my); }).catch(function(e){
+      if (my !== seq) return;
+      if (e && (e.code === 'quota' || e.code === 'rate')){ if (e.code === 'quota') quotaUntil = Date.now() + 30 * 60e3; note(btn, e.code === 'quota' ? 'Pirdevis’in gerçek sesi bugünlük dinleniyor; tarayıcı sesi okuyor.' : 'Biraz bekle, ölümlü; tarayıcı sesi okuyor.'); }
+      browserSay(text, btn, my);
+    });
+  }
+  function say(t){ if (on) speak(t, null); }
+  function attach(b, t){
+    if (!b || !t || t.length < 25 || (!sOK && !(window.AudioContext || window.webkitAudioContext))) return;
+    if (b.querySelector('.kp-spk')) return;
+    var k = document.createElement('button'); k.type = 'button'; k.className = 'kp-spk'; k.setAttribute('aria-label', 'Sesli oku'); k._t = t; ui(k, 'idle');
+    k.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    b.appendChild(k);
+  }
+  log.addEventListener('click', function(ev){ var k = ev.target.closest && ev.target.closest('.kp-spk'); if (!k) return;
+    ev.preventDefault(); if (k.classList.contains('playing') || k.classList.contains('loading')){ stop(); return; } speak(k._t, k); });
+  function sync(){ if (!vb) return; vb.setAttribute('aria-pressed', on ? 'true' : 'false'); vb.classList.toggle('on', on); vb.title = on ? 'Otomatik sesli okuma açık (kapatmak için tıkla)' : 'Otomatik sesli okuma kapalı (her cevapta 🔊 ile tek tek dinleyebilirsin)'; }
+  if (!sOK && !(window.AudioContext || window.webkitAudioContext)){ if (vb) vb.hidden = true; }
+  else if (vb){
+    vb.addEventListener('click', function(){ on = !on; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch(e){} sync(); if (!on) stop(); });
     sync();
   }
   addEventListener('pagehide', stop);
-  return {say: say, stop: stop, on: function(){ return on; }};
+  return {say: say, speak: speak, stop: stop, attach: attach, on: function(){ return on; }, _plain: plain};
 })();
 
 // ---------------------------------------------------------------- t200: "Kumlardan bir sır" — daily riddle, judged locally (no Gemini call)
