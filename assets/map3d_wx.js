@@ -162,18 +162,34 @@ function buildBolt(){
 }
 // tornado funnel (tier 5)
 function buildTornado(){
-  const pts = []; for (let i = 0; i <= 24; i++){ const t = i / 24; pts.push(new THREE.Vector2(.12 + Math.pow(t, 2.2) * 2.4 + Math.sin(t * 9) * .03, t * 6.6)); }
+  const pts = []; for (let i = 0; i <= 24; i++){ const t = i / 24; pts.push(new THREE.Vector2(.2 + Math.pow(t, 2.2) * 2.4 + Math.sin(t * 9) * .03, t * 6.6)); }
   const g = new THREE.LatheGeometry(pts, 40);
   const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: {time: X.U.time, a: {value: 0}, skyCol: X.U.skyCol, sunCol: X.U.sunCol, nightK: X.U.nightK, fogCol: X.U.fogCol, fogK: X.U.fogK, camPos: X.U.camPos, ph: {value: 0}},
-    vertexShader: `uniform float time, ph; varying vec2 vU; varying vec3 vP; void main(){ vU = uv; vec3 p = position; float t = p.y / 6.6; p.x += sin(t * 3.0 + time * .7 + ph) * .55 * t + sin(time * 1.3 + ph) * .15; p.z += cos(t * 2.5 + time * .6 + ph) * .4 * t;
+    vertexShader: `uniform float time, ph; varying vec2 vU; varying vec3 vP, vN; void main(){ vU = uv; vec3 p = position; vN = normalize(mat3(modelMatrix) * normal); float t = p.y / 6.6; p.x += sin(t * 3.0 + time * .7 + ph) * .55 * t + sin(time * 1.3 + ph) * .15; p.z += cos(t * 2.5 + time * .6 + ph) * .4 * t;
       vec4 w = modelMatrix * vec4(p, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform float time, a, nightK, fogK; uniform vec3 skyCol, sunCol, fogCol, camPos; varying vec2 vU; varying vec3 vP; ${NOISE} ${FOG}
-      void main(){ float s = fbm(vec2(vU.x * 9.0 - time * 1.6 + vU.y * 5.0, vU.y * 6.0 - time * .3));
-        float al = smoothstep(.3, .75, s) * a * smoothstep(0.0, .06, vU.y) * (1.0 - smoothstep(.85, 1.0, vU.y) * .6) * (.55 + .45 * (1.0 - vU.y));
-        vec3 c = mix(vec3(.36, .34, .32), vec3(.55, .55, .58), vU.y) * (skyCol + sunCol * .3) * (1.0 - nightK * .5);
-        float dist = length(vP - camPos); gl_FragColor = vec4(mix(c, fogCol, fogF(dist) * .7), al * .85); }`});
-  TORN = {mesh: new THREE.Mesh(g, m)}; TORN.mesh.frustumCulled = false; TORN.mesh.renderOrder = 10; TORN.mesh.visible = false; X.scene.add(TORN.mesh);
+    fragmentShader: `uniform float time, a, nightK, fogK; uniform vec3 skyCol, sunCol, fogCol, camPos; varying vec2 vU; varying vec3 vP, vN; ${NOISE} ${FOG}
+      void main(){ float s = fbm(vec2(vU.x * 9.0 - time * 1.6 + vU.y * 5.0, vU.y * 6.0 - time * .3)); vec3 Vd = normalize(camPos - vP); float face = abs(dot(normalize(vN), Vd));
+        float al = (.42 + .58 * smoothstep(.25, .72, s)) * smoothstep(.0, .45, face) * a * smoothstep(0.0, .06, vU.y) * (1.0 - smoothstep(.7, 1.0, vU.y)) * (.55 + .45 * (1.0 - vU.y));
+        vec3 c = mix(vec3(.24, .22, .2), vec3(.46, .47, .5), smoothstep(0.0, .9, vU.y)) * (.75 + .5 * s) * (skyCol + sunCol * .3) * (1.0 - nightK * .5);
+        float dist = length(vP - camPos); gl_FragColor = vec4(mix(c, fogCol, fogF(dist) * .35), min(1.0, al * .95)); }`});
+  TORN = {mesh: new THREE.Mesh(g, m)}; TORN.mesh.frustumCulled = false; TORN.mesh.renderOrder = 13;
+  // debris + dust skirt at the foot (GPU-animated, child of the funnel so they follow it)
+  const ND = 420, sd = new Float32Array(ND * 4); for (let i = 0; i < ND * 4; i++) sd[i] = Math.random();
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ND * 3), 3)); dg.setAttribute('sd', new THREE.BufferAttribute(sd, 4));
+  const dm = new THREE.ShaderMaterial({transparent: true, depthWrite: false, uniforms: {time: X.U.time, a: m.uniforms.a, skyCol: X.U.skyCol, sunCol: X.U.sunCol, nightK: X.U.nightK, px: {value: 600}},
+    vertexShader: `uniform float time, px; attribute vec4 sd; varying vec4 vS; void main(){ vS = sd;
+      float big = step(.72, sd.w), ph = fract(sd.x + time * (.05 + sd.y * .06));
+      float r = mix(.25, 1.6, sqrt(sd.z)) * (big > .5 ? 1.15 : 1.0), an = sd.x * 6.283 + time * (1.6 / (r + .3)) + ph * 2.0;
+      float y = big > .5 ? ph * mix(.3, 1.6, sd.y) : ph * ph * .55 * (1.0 + sd.y);
+      vec3 p = vec3(cos(an) * r * (1.0 - ph * .35 * big), y, sin(an) * r * (1.0 - ph * .35 * big));
+      vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+      gl_PointSize = clamp(px * (big > .5 ? .025 : .16) / -mv.z, 1.0, big > .5 ? 7.0 : 90.0); }`,
+    fragmentShader: `uniform float a, nightK; uniform vec3 skyCol, sunCol; varying vec4 vS; void main(){ vec2 q = gl_PointCoord - .5; float big = step(.72, vS.w);
+      float d = length(q); if (d > .5) discard; float al = big > .5 ? .9 : (1.0 - smoothstep(.1, .5, d)) * .28;
+      vec3 c = big > .5 ? vec3(.12, .09, .06) : vec3(.42, .36, .28) * (skyCol + sunCol * .35);
+      gl_FragColor = vec4(c * (1.0 - nightK * .5), al * a); }`});
+  TORN.deb = new THREE.Points(dg, dm); TORN.deb.frustumCulled = false; TORN.deb.renderOrder = 14; TORN.mesh.add(TORN.deb); TORN.dm = dm; TORN.mesh.visible = false; X.scene.add(TORN.mesh);
 }
 
 // ------------------------------------------------------------ seasons: tint injected into the terrain shaders (one-time recompile), safe no-op if the anchor is missing
@@ -192,9 +208,46 @@ const SEASON_GLSL = `
     sn *= smoothstep(.35, .6, fract(sin(dot(floor(vP.xz * 3.0), vec2(12.9898, 78.233))) * 43758.5453) * .3 + sn * .9);
     col = mix(col, vec3(.86, .89, .94) * (skyCol * .6 + sunCol * .32 + .1), clamp(sn, 0.0, .92) * seasonV.w); }
   `;
+// t200 x5: trees follow the seasons (cheap: one uniform, per-tree hash)
+// k = leaf mask, h = per-tree hash, up = how much the surface faces up, wp = world pos, lv = local noise coord
+const TREE_FN = `
+vec3 treeSeason(vec3 col, float k, float h, float up, vec3 wp, vec2 lv, inout float cut){
+  float dec = step(.28, h) * clamp((col.g - col.b) * 4.0 + .65, 0.0, 1.0);     // deciduous-looking canopies only (conifers keep their needles)
+  float l = dot(col, vec3(.3, .59, .11));
+  vec3 a1 = vec3(1.0, .52, .12), a2 = vec3(.86, .22, .08), a3 = vec3(.95, .78, .2);
+  float hh = fract(h * 7.13);
+  vec3 aut = max(l, .08) * 2.9 * (hh < .4 ? a1 : hh < .7 ? a3 : a2);
+  col = mix(col, aut, k * dec * clamp(seasonV.x * 1.1, 0.0, 1.0) * .92);
+  vec3 bare = vec3(l * .9) * vec3(1.02, .95, .86);
+  col = mix(col, bare, k * dec * seasonV.y * .7);
+  col = mix(col, col * vec3(.96, 1.1, .88) + vec3(.01, .02, 0.0), k * seasonV.z * .5);
+  float nh = fract(sin(dot(floor(lv), vec2(12.9898, 78.233))) * 43758.5453);
+  cut = k * dec * seasonV.y * step(nh, .5);
+  float north = smoothstep(330.0, 60.0, wp.z) * step(wp.x, 1400.0) * step(-200.0, wp.x) + smoothstep(4.2, 8.0, wp.y);
+  float sn = seasonV.y * smoothstep(.25, .8, up) * (.35 + .65 * clamp(north, 0.0, 1.0)) * (.55 + .45 * nh) * (1.0 - step(1650.0, wp.z));
+  return mix(col, vec3(.9, .93, .97) * max(l * 2.2, .55), clamp(sn, 0.0, .85) * seasonV.w);
+}`;
+function injectTrees(){
+  let n = 0;
+  X.scene.traverse((o) => { const m = o.material; if (!m || m.userData.x5s) return;
+    if (m.isShaderMaterial && m.uniforms && m.uniforms.impC && typeof m.fragmentShader === 'string' && m.fragmentShader.indexOf('seasonV') < 0){
+      const A = 'col = atmo(col, vP, camPos);';
+      if (m.fragmentShader.indexOf(A) < 0) return;
+      m.userData.x5s = 1;
+      m.fragmentShader = m.fragmentShader.replace('void main(){', 'uniform vec4 seasonV;\n' + TREE_FN + '\nvoid main(){').replace(A,
+        '{ float cut = 0.0; vec2 cl = fract(vUv * vec2(8.0, 4.0)); col = treeSeason(col, lm, vR, mix(smoothstep(.45, .85, cl.y), 1.0, vView), vP, vUv * vec2(260.0, 130.0), cut); if (cut > .5) discard; }\n        ' + A);
+      m.uniforms.seasonV = SEA.u; m.needsUpdate = true; n++; return; }
+    if ((o.isMesh || o.isInstancedMesh) && m.isMeshLambertMaterial && m.map && m.side === THREE.DoubleSide && m.alphaTest >= .4){
+      m.userData.x5s = 1; const prev = m.onBeforeCompile, pk = m.customProgramCacheKey ? m.customProgramCacheKey.bind(m) : () => '';
+      m.onBeforeCompile = (sh, r) => { if (prev) prev.call(m, sh, r); sh.uniforms.seasonV = SEA.u;
+        sh.vertexShader = 'varying vec3 vTW; varying float vUpN, vTH;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n #ifdef USE_INSTANCING\n mat4 x5M = modelMatrix * instanceMatrix;\n #else\n mat4 x5M = modelMatrix;\n #endif\n vTW = (x5M * vec4(transformed, 1.0)).xyz; vUpN = normalize(mat3(x5M) * objectNormal).y; vTH = fract(sin(dot(floor(x5M[3].xz * 7.0 + transformed.xz * 1.3), vec2(12.9898, 78.233))) * 43758.5453);');
+        sh.fragmentShader = 'uniform vec4 seasonV; varying vec3 vTW; varying float vUpN, vTH;\n' + TREE_FN + '\n' + sh.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n { float cut = 0.0; diffuseColor.rgb = treeSeason(diffuseColor.rgb, 1.0, vTH, abs(vUpN) * .6 + .25, vTW, vTW.xz * 60.0 + vTW.y * 37.0, cut); if (cut > .5) discard; }'); };
+      m.customProgramCacheKey = () => pk() + '|x5season'; m.needsUpdate = true; n++; } });
+  return n;
+}
 function injectSeason(){
   let n = 0; const done = new Set();
-  X.scene.traverse((o) => { const m = o.material; if (!m || !m.isShaderMaterial || done.has(m)) return; done.add(m);
+  X.scene.traverse((o) => { const m = o.material; if (!m || !m.isShaderMaterial || done.has(m)) return; done.add(m); if (m.uniforms && m.uniforms.impC) return;
     if (typeof m.fragmentShader !== 'string' || m.fragmentShader.indexOf(ANCHOR) < 0 || m.fragmentShader.indexOf('seasonV') >= 0) return;
     if (!/uniform\s+vec3[^;]*\bskyCol\b/.test(m.fragmentShader) && !/\bskyCol\b/.test(m.fragmentShader)) return;
     m.fragmentShader = 'uniform vec4 seasonV;\n' + m.fragmentShader.replace(ANCHOR, SEASON_GLSL + ANCHOR);
@@ -231,6 +284,7 @@ function tick(dt){
   T += dt; const cam = X.cam, fp = X.FP && X.FP.on, cp = X.camera.position;
   V.x = fp ? cp.x : cam.x; V.z = fp ? cp.z : cam.z; V.d = fp ? 2 : cam.d;
   stepCells(dt); seasonStep(dt); if (!SEA.inj || (T > SEA.inj && SEA.n === 0 && T < 30)){ SEA.n = injectSeason(); SEA.inj = T + 2; }
+  if (T > (SEA.ti || 0) && T < 40){ SEA.tn = (SEA.tn || 0) + injectTrees(); SEA.ti = T + 6; }
   for (const b of bolts) b.t += dt;
   const on = active();
   // clouds + veils
@@ -244,7 +298,7 @@ function tick(dt){
   CLM.mesh.visible = ni > 0; VEIL.mesh.visible = nv > 0;
   // tornado
   const tc = cells.find((c) => alive(c) && c.tier === 5 && c.a > .02);
-  if (tc){ const t = TORN.mesh; t.visible = true; const tx = tc.x + tc.torn.ox * tc.r + Math.sin(T * .05 + tc.torn.ph) * 4, tz = tc.z + tc.torn.oz * tc.r + Math.cos(T * .04) * 4; t.position.set(tx, Math.max(0, Hm(tx, tz)) - .05, tz); t.material.uniforms.a.value = sst(.25, .8, tc.a); t.material.uniforms.ph.value = tc.torn.ph; t.rotation.y = -T * .9;
+  if (tc){ const t = TORN.mesh; t.visible = true; const tx = tc.x + tc.torn.ox * tc.r + Math.sin(T * .05 + tc.torn.ph) * 4, tz = tc.z + tc.torn.oz * tc.r + Math.cos(T * .04) * 4; t.position.set(tx, Math.max(0, Hm(tx, tz)) - .05, tz); t.material.uniforms.a.value = sst(.25, .8, tc.a); t.material.uniforms.ph.value = tc.torn.ph; t.rotation.y = -T * .9; TORN.dm.uniforms.px.value = X.renderer.domElement.height * .9;
     if (!tc.tornPos) tc.tornPos = [tx, tz]; tc.tornPos[0] = tx; tc.tornPos[1] = tz; } else TORN.mesh.visible = false;
   if (bolts.length) boltGeo(); else BOLT.mesh.visible = false;
   // local conditions at the view centre
@@ -271,7 +325,7 @@ export function init(ctx){
   buildClouds(); buildBolt(); buildTornado();
   RAINP = precip(5000, 'rain'); SNOWP = precip(3500, 'snow'); SANDP = precip(2500, 'sand'); LEAFP = precip(900, 'leaf');
   buildButton(); SEA.p = .2 + Math.random() * .05;   // start in late spring / summer
-  const api = {torn: () => { const c = cells.find((q) => alive(q) && q.tier === 5); return c && c.tornPos; }, stats: () => ({on: active(), cells: cells.filter(alive).map((c) => ({t: c.tier, x: Math.round(c.x), z: Math.round(c.z), r: Math.round(c.r), a: +c.a.toFixed(2)})), sand: +sand.a.toFixed(2), season: SEASON_TR[Math.floor(SEA.p * 4) % 4], sv: SEA.u.value.toArray().map((v) => +v.toFixed(2)), inj: SEA.n, bolts: bolts.length, probe: PROBE, nextT5: Math.round(nextT5)}),
+  const api = {torn: () => { const c = cells.find((q) => alive(q) && q.tier === 5); return c && c.tornPos; }, stats: () => ({on: active(), cells: cells.filter(alive).map((c) => ({t: c.tier, x: Math.round(c.x), z: Math.round(c.z), r: Math.round(c.r), a: +c.a.toFixed(2)})), sand: +sand.a.toFixed(2), season: SEASON_TR[Math.floor(SEA.p * 4) % 4], sv: SEA.u.value.toArray().map((v) => +v.toFixed(2)), inj: SEA.n, injT: SEA.tn, bolts: bolts.length, probe: PROBE, nextT5: Math.round(nextT5)}),
     force: (tier, x, z) => { const c = cells.find((q) => !alive(q)) || cells[0]; const ok = spawn(c, tier); if (ok && x != null){ c.x = x; c.z = z; } c.age = 15; return ok; },   // test hook (console only)
     sand: (x, z) => { Object.assign(sand, {x, z, r: 70, age: 20, life: 100, a: 1, vx: .6, vz: 0}); }, season: (p) => { SEA.p = p; SEA.u.value.set(0, 0, 0, 1); for (let i = 0; i < 40; i++) seasonStep(.5); return api.stats().sv; }};
   return {tick, probe: () => ({...PROBE}), api};
