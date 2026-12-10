@@ -357,14 +357,14 @@ function buildButton(){
 let AURM = null;
 function buildAurora(){
   const pg = new THREE.PlaneGeometry(1, 1, 200, 1);
-  const {g, A} = instGeo(pg, 3, [['iA', 4]]);
-  A.iA.array.set([-80, 720, -28, .13, 330, 1260, -78, .61, 880, 1520, -18, .37]); A.iA.needsUpdate = true; g.instanceCount = 3;
+  const {g, A} = instGeo(pg, 4, [['iA', 4]]);
+  A.iA.array.set([-80, 720, -28, .13, 330, 1260, -78, .61, 880, 1520, -18, .37, 200, 980, 36, .83]); A.iA.needsUpdate = true; g.instanceCount = 4;
   const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     uniforms: {time: X.U.time, k: {value: 0}},
     vertexShader: `uniform float time; attribute vec4 iA; varying vec2 vU; varying float vS;
       void main(){ float u = position.x + .5, v = position.y + .5; vU = vec2(u, v); vS = iA.w;
         float x = mix(iA.x, iA.y, u), z = iA.z + sin(u * 9.0 + time * .021 + iA.w * 5.0) * 15.0 + sin(u * 23.0 - time * .037 + iA.w * 2.0) * 5.0;
-        float y = 10.0 + v * (6.0 + 2.5 * sin(u * 13.0 + iA.w * 3.0 + time * .01));
+        float y = 8.0 + v * (22.0 + 7.0 * sin(u * 13.0 + iA.w * 3.0 + time * .01));
         gl_Position = projectionMatrix * viewMatrix * vec4(x, y, z, 1.0); }`,
     fragmentShader: `uniform float time, k; varying vec2 vU; varying float vS; ${NOISE}
       void main(){ float u = vU.x, v = vU.y;
@@ -373,7 +373,7 @@ function buildAurora(){
         float body = smoothstep(0.0, .07, v) * pow(1.0 - v, 1.7) * smoothstep(0.0, .1, u) * smoothstep(1.0, .9, u);
         vec3 c = mix(vec3(.12, 1.0, .5), vec3(.62, .22, .95), smoothstep(.3, .95, v)); c = mix(vec3(.95, .25, .5), c, smoothstep(0.0, .05, v));
         float a = body * (.35 + rays) * (.4 + .6 * fold) * k;
-        gl_FragColor = vec4(c * a * .5, 1.0); }`});
+        gl_FragColor = vec4(c * a * .85, 1.0); }`});
   AURM = new THREE.Mesh(g, m); AURM.frustumCulled = false; AURM.renderOrder = 9; AURM.visible = false; X.scene.add(AURM);
 }
 
@@ -481,7 +481,7 @@ function aTick(S){
 const PROBE = {storm: 0, snow: 0, desert: 0};
 function snowAt(x, z){ const h = Math.max(0, Hm(x, z)) / (X.EX || 3); const buz = x > 1028 && x < 1344 && z > -64 && z < 198 ? 1 : 0; const north = x > 0 && x < 1024 && z < 140 ? sst(140, 40, z) : 0;
   return Math.max(buz, sst(3.2, 4.6, h), north * (.35 + .65 * SEA.u.value.y)); }
-const _c1 = new THREE.Color(), _c2 = new THREE.Color(), LOC = {};
+const _c1 = new THREE.Color(), _c2 = new THREE.Color(), LOC = {}, GR = {g: 0, sig: ''};
 function tick(dt){
   T += dt; const cam = X.cam, fp = X.FP && X.FP.on, cp = X.camera.position;
   V.x = fp ? cp.x : cam.x; V.z = fp ? cp.z : cam.z; V.d = fp ? 2 : cam.d;
@@ -496,7 +496,7 @@ function tick(dt){
     A.iC.array.set([x, z, r * (1 - Math.abs(s - (n - 1) / 2) * shr), seed], i * 4); A.iP.array.set([dark, a, fl, y0 + s * dy], i * 4); A.iS.array.set([sl, sandK, anv, fogB], i * 4); } };
   for (const c of cells){ if (!alive(c) || c.a <= .01) continue; if (Math.hypot(c.x - V.x, c.z - V.z) > 1700) continue;
     const P = K[c.kind], Ib = c.Ib || c.I;
-    if (P.fog){ putCell(c.x, c.z, c.r, c.seed, 0, c.a * (.45 + .4 * Ib), 0, c.fy, 0, 4, .09, .04, 0, 1); continue; }
+    if (P.fog){ putCell(c.x, c.z, c.r, c.seed, 0, c.a * (.6 + .4 * Ib), 0, c.fy, 0, 5, .1, .05, 0, 1); continue; }
     putCell(c.x, c.z, c.r, c.seed, c.dark, c.a * (.55 + .45 * P.cloud) * (.8 + .2 * Ib), c.fl, P.y, 0);
     if (P.tower && Ib > .4){ const wx = Math.cos(WIND.a), wz = Math.sin(WIND.a), tw = sst(.4, .8, Ib);
       putCell(c.x + wx * c.r * .06, c.z + wz * c.r * .06, c.r * .58, c.seed + 3.1, c.dark * .85, c.a * tw, c.fl, P.y + 2.9, 0, 4, .48, .05);
@@ -560,8 +560,16 @@ function tick(dt){
     X.scene.fog.color.copy(fc); X.scene.background.copy(fc);
     // visibility: extra fog density ~ 1 / visibility (km), but never thicker than the viewing distance allows (keeps the view readable from above)
     const reach = fp ? 0 : V.d * 2.4, vis = (s, km) => s / Math.max(km, reach);
-    const add = vis(fogC, 1.4) + vis(blizK, 2.6) + vis(snowC * .5, 9) + vis(rainK * darkK * .8, 8) + vis(rainK * .4, 22) + vis(sandK, 3) + vis(seaK, 6) + vis(heatK * .25, 40);
+    const add = vis(fogC, 3.2) + vis(blizK, 2.6) + vis(snowC * .5, 9) + vis(rainK * darkK * .8, 8) + vis(rainK * .4, 22) + vis(sandK, 3) + vis(seaK, 6) + vis(heatK * .25, 40);
     X.scene.fog.density = X.scene.fog.density * (1 + darkK * .35 + sandK * 1.2) + add * .62; U.fogK.value = X.scene.fog.density; }
+  // t204b: storm grading — a smoothed 'darkness' grade on the canvas itself (covers baked terrain light, impostors, water, everything).
+  // Scales with intensity and proximity (light drizzle ~ -10 %, full storm / sea storm / blizzard ~ -55 %), eased at cell edges; lightning punches through it.
+  { const glb = X.root && X.root.classList.contains('m3d-glb');
+    const tg = on && !glb ? clamp((darkK + .6 * Math.max(0, blizK - darkK) + .35 * seaK) * (.35 + .65 * lowK) + sandK * .12, 0, 1) : 0;
+    GR.g += (tg - GR.g) * Math.min(1, dt * (tg > GR.g ? .9 : .6));
+    const g = GR.g * (1 - nightK * .35), fl = flash * (.5 + .5 * lowK), br = clamp(1 - .56 * g + fl * 1.25, .3, 2.2), sa = 1 - .32 * GR.g, ct = 1 + .16 * g;
+    const sig = br.toFixed(2) + sa.toFixed(2) + ct.toFixed(2);
+    if (sig !== GR.sig){ GR.sig = sig; const cv = X.renderer.domElement; cv.style.filter = (GR.g > .012 || fl > .01) ? 'brightness(' + br.toFixed(3) + ') saturate(' + sa.toFixed(3) + ') contrast(' + ct.toFixed(3) + ')' : ''; } }
   // aurora
   AURM.visible = AUR.k > .01; if (AURM.visible) AURM.material.uniforms.k.value = AUR.k * (1 - dim * .8);
   // sound + probe for the map soundscape (it keeps its own location beds; when the weather sound engine runs, the old generic storm loop stays quiet)
@@ -573,6 +581,7 @@ export function init(ctx){
   X = ctx; SEA.u = {value: SEA.v};
   buildClouds(); buildBolt(); buildTornado(); buildAurora();
   RAINP = precip(5000, 'rain'); SNOWP = precip(4200, 'snow'); SANDP = precip(2500, 'sand'); LEAFP = precip(900, 'leaf'); HAILP = precip(1800, 'hail');
+  setInterval(() => { if (X.root && X.root.classList.contains('m3d-glb') && (GR.g > 0 || X.renderer.domElement.style.filter)){ GR.g = 0; GR.sig = ''; X.renderer.domElement.style.filter = ''; } }, 250);   // globe view pauses tick(): never leave the storm grade on the planet
   buildButton(); SEA.p = .2 + Math.random() * .05;   // start in late spring / summer
   const api = {torn: () => { const c = cells.find((q) => alive(q) && q.kind === 'super'); return c && c.tornPos; }, stats: () => ({on: active(), cells: cells.filter(alive).map((c) => ({k: c.kind, t: c.tier, I: +c.I.toFixed(2), x: Math.round(c.x), z: Math.round(c.z), r: Math.round(c.r), a: +c.a.toFixed(2)})), sand: +sand.a.toFixed(2), season: SEASON_TR[Math.floor(SEA.p * 4) % 4], sv: SEA.u.value.toArray().map((v) => +v.toFixed(2)), inj: SEA.n, injT: SEA.tn, ocean: OCN.n, bolts: bolts.length, probe: PROBE, nextT5: Math.round(nextT5), aur: +AUR.k.toFixed(2),
       loc: Object.fromEntries(Object.entries(LOC).map(([k, v]) => [k, +v.toFixed(2)])), snd: WXA.ctx ? {st: WXA.ctx.state, ok: WXA.ok, m: +WXA.master.gain.value.toFixed(3), L: Object.fromEntries(Object.entries(WXA.L).map(([k, l]) => [k, [+l.g.gain.value.toFixed(3), !!l.src]])), buf: Object.keys(WXA.buf)} : null}),
