@@ -307,7 +307,7 @@ var Voice = (function(){
     btn.title = state === 'play' ? 'Sesi durdur' : state === 'load' ? 'Kumlar çözülüyor…' : 'Pirdevis’in sesiyle dinle'; }
   function stop(){
     seq++;
-    if (cur){ var c = cur; cur = null; try { c.src.onended = null; c.src.stop(); } catch(e){} try { c.out.disconnect(); } catch(e){} ui(c.btn, 'idle'); }
+    if (cur){ var c = cur; cur = null; try { c.src.onended = null; if (c.src.stop) c.src.stop(); else c.src.pause(); } catch(e){} try { if (c.mes) c.mes.disconnect(); c.out.disconnect(); } catch(e){} try { if (c.url) URL.revokeObjectURL(c.url); } catch(e){} ui(c.btn, 'idle'); }
     if (sOK) try { S.cancel(); } catch(e){}
     hold(false); log.querySelectorAll('.kp-spk.loading,.kp-spk.playing').forEach(function(b){ ui(b, 'idle'); });
   }
@@ -325,15 +325,44 @@ var Voice = (function(){
   function playBuf(buf, btn, my){
     var c = ctx(); if (my !== seq) return;
     var src = c.createBufferSource(); src.buffer = buf;
+    var lo = chain(c);
+    src.connect(lo[0]);
+    cur = {src: src, out: lo[1], btn: btn}; ui(btn, 'play'); hold(true);
+    src.onended = function(){ var me = cur; setTimeout(function(){ if (cur === me){ cur = null; try { lo[1].disconnect(); } catch(e){} hold(false); } }, 1900); ui(btn, 'idle'); };
+    src.start();
+  }
+  // t209: playback speed-up (~11%), pitch preserved; applied to cached audio too (no new Gemini calls)
+  var SPEED = 1.11, FAST = window.Audio && ('preservesPitch' in new Audio() || 'webkitPreservesPitch' in new Audio() || 'mozPreservesPitch' in new Audio());
+  function chain(c){
     var lo = c.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 180; lo.gain.value = 3;
     var hi = c.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 6500; hi.gain.value = -3;
     var dry = c.createGain(); dry.gain.value = 0.88; var wet = c.createGain(); wet.gain.value = 0.30; var cv = c.createConvolver(); cv.buffer = ir(c);
     var comp = c.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 2.2; comp.attack.value = 0.01; comp.release.value = 0.25;
     var master = c.createGain(); master.gain.value = 0.95;
-    src.connect(lo); lo.connect(hi); hi.connect(dry); hi.connect(cv); cv.connect(wet); dry.connect(comp); wet.connect(comp); comp.connect(master); master.connect(c.destination);
-    cur = {src: src, out: master, btn: btn}; ui(btn, 'play'); hold(true);
-    src.onended = function(){ var me = cur; setTimeout(function(){ if (cur === me){ cur = null; try { master.disconnect(); } catch(e){} hold(false); } }, 1900); ui(btn, 'idle'); };
-    src.start();
+    lo.connect(hi); hi.connect(dry); hi.connect(cv); cv.connect(wet); dry.connect(comp); wet.connect(comp); comp.connect(master); master.connect(c.destination);
+    return [lo, master];
+  }
+  // t209: faster route — HTMLAudioElement (the browser's time-stretch keeps the pitch) -> MediaElementSource -> the same chain.
+  // Falls back to the old AudioBufferSource route if preservesPitch is unsupported.
+  function playFast(buf, btn, my){
+    var c = ctx(); if (my !== seq) return;
+    try {
+      var url = wavURL(buf), el = new Audio(); el.src = url; el.preservesPitch = true; el.webkitPreservesPitch = true; el.mozPreservesPitch = true; el.playbackRate = SPEED;
+      var mes = c.createMediaElementSource(el), ch = chain(c); mes.connect(ch[0]);
+      cur = {src: el, out: ch[1], mes: mes, url: url, btn: btn}; ui(btn, 'play'); hold(true);
+      el.onended = function(){ var me = cur; setTimeout(function(){ if (cur === me){ cur = null; try { mes.disconnect(); ch[1].disconnect(); } catch(e){} try { URL.revokeObjectURL(url); } catch(e){} hold(false); } }, 1900); ui(btn, 'idle'); };
+      el.onerror = function(){ var me = cur; if (cur === me){ cur = null; ui(btn, 'idle'); } };
+      var pr = el.play(); if (pr && pr.catch) pr.catch(function(){ if (cur && cur.src === el){ cur = null; } ui(btn, 'idle'); });
+    } catch(e){ playBuf(buf, btn, my); }
+  }
+  function wavURL(buf){                                  // AudioBuffer -> 16-bit WAV blob URL (local only)
+    var ch = buf.numberOfChannels, n = buf.length, sr = buf.sampleRate, ab = new ArrayBuffer(44 + n * ch * 2), v = new DataView(ab);
+    function w(o, str){ for (var i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); }
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * ch * 2, true);
+    var d = []; for (var k = 0; k < ch; k++) d.push(buf.getChannelData(k));
+    var o = 44; for (var i = 0; i < n; i++) for (var k2 = 0; k2 < ch; k2++){ var x = Math.max(-1, Math.min(1, d[k2][i])); v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true); o += 2; }
+    return URL.createObjectURL(new Blob([ab], {type: 'audio/wav'}));
   }
   // ---- fallback: best available browser Turkish voice
   function bvoice(){
@@ -346,7 +375,7 @@ var Voice = (function(){
     S.cancel(); var v = bvoice(), parts = [], cur2 = '';
     (text.match(/[^.!?…\n]+[.!?…]*["”’]?\s*/g) || [text]).forEach(function(x){ if ((cur2 + x).length > 200 && cur2){ parts.push(cur2); cur2 = ''; } cur2 += x; }); if (cur2.trim()) parts.push(cur2);
     hold(true); ui(btn, 'play');
-    parts.forEach(function(x, i){ var u = new SpeechSynthesisUtterance(x.trim()); u.lang = v ? v.lang : 'tr-TR'; if (v) u.voice = v; u.pitch = 0.78; u.rate = 0.82; u.volume = 1;
+    parts.forEach(function(x, i){ var u = new SpeechSynthesisUtterance(x.trim()); u.lang = v ? v.lang : 'tr-TR'; if (v) u.voice = v; u.pitch = 0.78; u.rate = 0.90; u.volume = 1;   // t209: fallback slightly faster (pitch unchanged)
       if (i === parts.length - 1){ u.onend = u.onerror = function(){ if (my === seq){ ui(btn, 'idle'); hold(false); } }; } S.speak(u); });
   }
   function note(btn, msg){
@@ -358,7 +387,7 @@ var Voice = (function(){
     var text = plain(raw); if (!text) return; stop(); var my = seq;
     if (Date.now() < quotaUntil){ note(btn, 'Pirdevis’in gerçek sesi bugünlük dinleniyor; tarayıcı sesi okuyor.'); return browserSay(text, btn, my); }
     ui(btn, 'load'); note(btn, '');
-    fetchBuf(text).then(function(buf){ if (my !== seq) return; playBuf(buf, btn, my); }).catch(function(e){
+    fetchBuf(text).then(function(buf){ if (my !== seq) return; (FAST ? playFast : playBuf)(buf, btn, my); }).catch(function(e){
       if (my !== seq) return;
       if (e && (e.code === 'quota' || e.code === 'rate')){ if (e.code === 'quota') quotaUntil = Date.now() + 30 * 60e3; note(btn, e.code === 'quota' ? 'Pirdevis’in gerçek sesi bugünlük dinleniyor; tarayıcı sesi okuyor.' : 'Biraz bekle, ölümlü; tarayıcı sesi okuyor.'); }
       browserSay(text, btn, my);
