@@ -9,6 +9,7 @@ Bu dosya, **Ulunavir Timeline** sitesinin devir rehberidir. Bundan sonra gelen b
 - Yapım ve 3D “bake” betikleri bu depoda `tools/` klasöründedir. Büyük kaynaklar ve bilgi tabanı depoda yoktur; yedek Google Drive’da **Ulunavir_Backup_2026-12-06** klasöründedir (§12).
 - Discord duyuru webhook’u **asla** bu depoya konmaz. Gerekirse Phoenix, duyuru kanalında yeni bir webhook oluşturup onu yalnızca kutudaki özel dosyaya yazar.
 - 6 Aralık 2026 günü yayınlananlar (ayrıntı §14): Kâtip Pirdevis (kaynak bağlantıları, isteğe bağlı ses, günlük bilmece, Ulunavir Tales, Inoraxium süzgeci), Ulunavir Kütüphanesi, arama / kaldığın yerden devam, 3D yaşayan dünya, hava ve mevsimler, Balahnur gotik şehir paketi, arazi düzeltmesi, birinci şahıs + at, mobil dokunma iyileştirmesi.
+- Sonraki eklemeler, hepsi yayında (ayrıntı §15): Pirdevis sesi (Gemini TTS, Charon, 1,11× hız), kitap ayna hatası düzeltmesi ve kitap yenilemesi, yaşayan dünya 2, bölgesel hava hücreleri ve gerçekçi küre, Kâtip Yarışma (601 soru) + Günün Kehaneti + Discord girişi. Günlük Discord bilmece gönderisi **kapalıdır** (`DAILY_ON = "0"`).
 
 ---
 
@@ -150,7 +151,7 @@ Bake scripts are in `tools/site-build/map3d/v2/` (original box path: `/workspace
 - Canonical parts live only on the box: `/workspace/map3d_work/js/p1.js` … `p14.js`.
 - `assets/map3d.js` **is** `cat p1.js … p14.js` (nothing else). A helper exists at `/workspace/map3d_work/t200/asm.sh` but that script writes a *worktree* copy; for the published repo, concatenate the **canonical** parts into `/workspace/Ulunavir-Timeline/assets/map3d.js`.
 - Do not rebuild `map3d.js` from a stale private copy of the parts (that can revert someone else’s terrain or hook fixes). The coordination note `/workspace/map3d_work/COORD_t200.md` (box-only, 6 lines) explains this. Older bake history is in `/workspace/map3d_work/v4/PROGRESS.md` (box-only). This file is meant to be enough to continue without those notes.
-- After `map3d.js`, `map3d_*.js`, globe JS, or `assets/map3d/**` data change, run `python3 /workspace/frp-timeline/site-build/map3d/stamp_map3d.py` (same script is in `tools/site-build/map3d/stamp_map3d.py`). It writes a new `var M3D_V = '…';` in `assets/map.js` (the cache key used when lazily importing `map3d.js`) and refreshes `?v=` hashes in `index.html`. After the 6 December map work the live value is `68e73cd7dc`.
+- After `map3d.js`, `map3d_*.js`, globe JS, or `assets/map3d/**` data change, run the canonical `python3 /workspace/frp-timeline/site-build/map3d/stamp_map3d.py` (not the older copy in `tools/site-build/map3d/`). It writes a new `var M3D_V = '…';` in `assets/map.js` (the cache key used when lazily importing `map3d.js`) and refreshes `?v=` hashes in `index.html`. After the later storm-darkening commit `d34d7f0`, the live value is `f167bd23b4`.
 
 Typical Horaghfus (main continent) rebuild:
 
@@ -191,11 +192,14 @@ The Balahnur gothic city pack source is `/workspace/map3d_src/Balahnur_pack/` (l
 - **Persona:** an ancient, immortal scribe of Horaghfus; formal, brief, slightly lofty Turkish; addresses the reader as a mortal; never a servant (“efendim”, “emredersiniz”); never invents facts; if it is not in the records, says so; marks inference; no sexual content; may use markdown. At the end of an informative answer he should point to the source (era / event). The full system prompt is in `tools/katip-worker/src/index.js`.
 - **How it works:** the browser loads `assets/katip/kb.json`, retrieves the best chunk ids (BM25 + entities), and POSTs only the question, short history, and ids to the Worker. The Worker loads those chunks itself from the published site (so clients cannot inject context), calls Gemini, streams SSE, and caches answers in Cloudflare KV for 24 hours.
 - **Sources in answers (bfed518, c17100d):** replies may include clickable links to timeline cards (`#eNNN` deep links), tag cards, and map places (⚲). Malformed link markup is shown as plain text. Map links also work from earlier chat turns.
-- **Optional speech:** the visitor can have Pirdevis read answers aloud in the browser (off unless chosen).
+- **Optional speech (8facdf3, 1b82235):** each answer has a 🔊 button. The browser POSTs the plain text to Worker `POST /tts`. The Worker calls Gemini TTS with the prebuilt voice **Charon** (tried in order: `gemini-3.8-flash-lite-tts`, `gemini-3.8-flash-tts`, `gemini-3.1-flash-tts-preview`) and returns `audio/wav` (24 kHz mono). Audio is cached per text hash in KV (`tts2:…`, 30 days). The client plays it through HTMLAudio at **1.11×** with pitch preserved (`preservesPitch`), so cached audio is sped up too. If the TTS quota runs out, it falls back to the browser’s Turkish voice (rate 0.90). The Gemini key is a Cloudflare secret only.
 - **Daily riddle:** “Kumlardan bir sır” — a local, daily riddle; data in `assets/katip/riddles.json`.
 - **Corpus:** rebuilt from the timeline, tags, `/workspace/frp-kb`, and stories taken from Ulunavir Tales (https://cptshape.github.io/ulunavir-tales/#/browser). **Inoraxium lines must stay filtered out** of the KB (`c17100d`). Pinned facts: `tools/site-build/katip_facts.md`.
 - **Rebuild corpus:** automatically at the end of `build.py`, or `python3 tools/site-build/katip_kb.py`. Then run `build.py` before you rely on a freshly stamped `index.html`.
-- **Deploy Worker:** from `tools/katip-worker/`, after Cloudflare login: `npx wrangler deploy`. `wrangler.toml` already has `account_id`, KV bindings `CACHE` and `PINS`, and `SITE`. Secrets exist **only** as Cloudflare Worker secrets (`npx wrangler secret put GEMINI_API_KEY`). Never put the Gemini key, the Discord webhook, or `/workspace/frp-timeline-private/` into git or into the Drive backup.
+- **Deploy Worker:** the **canonical** Worker source is `/workspace/frp-timeline/katip/worker/` (`src/index.js`, `src/pins.js`, `src/tts.js`, `src/daily.js`, `wrangler.toml`). The copy in this repo, `tools/katip-worker/`, is **outdated**: it lacks `tts.js`, `daily.js` and the daily settings. Deploy with `cd /workspace/frp-timeline/katip/worker && npx wrangler deploy` after Cloudflare login.
+- **Worker routes:** `/chat` (answers), `/pins`, `/tts` (voice, POST), `/kstat`, `/auth/discord/login`, `/auth/discord/callback`, `/daily/preview` (dry preview of the daily Discord post; does not post).
+- **Secrets:** `GEMINI_API_KEY`, `DISCORD_WEBHOOK` and `DISCORD_CLIENT_SECRET` exist **only** as Cloudflare Worker secrets. Never write their values anywhere, and never put `/workspace/frp-timeline-private/` into git or into the Drive backup. `DISCORD_CLIENT_ID` is a public var in `wrangler.toml`.
+- **Daily Discord post is OFF:** `wrangler.toml` has `DAILY_ON = "0"` (and `DAILY_FROM`). A cron `0 17 * * *` (20:00 TSİ) is defined, but `daily.js` posts nothing while `DAILY_ON` is `"0"`. Turn it on only if Phoenix asks, by setting `DAILY_ON = "1"` and redeploying. Design doc (box-only): `/workspace/frp-timeline/t200_tales/discord_daily_cron_design.md`.
 - Map community pins use the same Worker at `/pins`.
 
 Models configured in the Worker (as of this handoff): `gemini-3.5-flash-lite`, fallbacks `gemini-3.1-flash-lite` and `gemini-3.5-flash`. Update here if you change them.
@@ -210,6 +214,7 @@ Order matters:
 
 1. If you changed timeline, images, tags or the Pirdevis corpus, run `build.py` **first**. It rewrites `data.js`, images, `tags.js`, `assets/katip/`, and cache-busts `index.html`.
 2. If you changed 3D parts or baked map data, assemble `assets/map3d.js` from canonical `p1.js`–`p14.js` if needed, rerun `balahnur_pack.py` after a city rebake, then run `stamp_map3d.py` so `M3D_V` in `assets/map.js` and the `?v=` hashes in `index.html` match the new bytes. Running only `build.py` after a map JS change is not enough to bump `M3D_V`.
+   **Use the canonical stamp script:** `/workspace/frp-timeline/site-build/map3d/stamp_map3d.py`. The copy in `tools/site-build/map3d/stamp_map3d.py` is outdated: it does not hash `assets/map3d_*.js` (living world, weather), so it can miss a change and leave a stale `M3D_V`.
 3. Deploy the Worker only if `tools/katip-worker/` changed: `npx wrangler deploy`. API keys stay in Cloudflare; never commit them.
 4. Then publish the static repo.
 
@@ -312,7 +317,13 @@ https://drive.google.com/drive/folders/1RRv78XwiAmMY91-U408--SNL53XCgbA2
 
 Name: **Ulunavir_Backup_2026-12-06**. It includes this repo, box-only pipelines, source maps, model packs, refs and the FRP knowledge base. It excludes `/workspace/frp-timeline-private/` (webhook), huge redundant `backup_*` folders, old bake caches such as `map3d_work/v2cache_preB`, debug `.npy` dumps, `frp-timeline/screens` QA shots, and `npm` caches.
 
-Archives total **7.3 GiB** (7,862,910,193 bytes); checksums are in `SHA256SUMS.txt`. Because the uploader’s per-file limit is 100 MB, each `.tar.gz` was split into 90 MiB parts (88 parts; see `00_HOW_TO_JOIN.txt`). As of the first upload pass (14:43, Europe/Istanbul, UTC+3) Drive held the manifests, `HANDOFF.txt`, checksums, join instructions, and only `01_repo_….tar.gz.part001`–`part006`. The remaining parts and the unsplit archives stayed on the box at `/workspace/ulunavir_backup_2026-12-06/`. Prefer `HANDOFF.txt` on Drive; an earlier `HANDOFF.md` was auto-converted to a Google Doc.
+That first Drive account is **full** (about 15 GiB cap; it holds only an incomplete set of parts). Do not upload there.
+
+The backup was **rebuilt fresh** on 11 December 2026 after all feature work was live. The old stale archives and parts in `/workspace/ulunavir_backup_2026-12-06/` were replaced. Same structure: six `.tar.gz` archives, 90 MiB split parts, `SHA256SUMS.txt`, `00_MANIFEST.txt`, `00_HOW_TO_JOIN.txt`, `00_UPLOAD_STATUS.txt`, `HANDOFF.txt`.
+
+Upload target: Phoenix’s **second** Google Drive (connector `user-Google-drive--yedek`), folder **Ulunavir_Backup_2026-12-06**. Progress and the Drive folder link are in `00_UPLOAD_STATUS.txt` in that box folder and, once uploaded, in the Drive folder. If the box is replaced, read that status file and continue with the parts not yet recorded as uploaded and size-verified.
+
+Excluded from every archive: `/workspace/frp-timeline-private/` and any secret file (webhook, API keys, client secret).
 
 ---
 
@@ -338,7 +349,7 @@ These paths are box-specific. After the subscription ends they may vanish unless
 
 ## 14. What landed on 6 December 2026 (t200)
 
-Commits below `18f0448` (this handoff) on `main`. Another executor may still be pushing map fixes; always `git pull --rebase` and never force-push.
+Commits on `main` after `18f0448` (this handoff) and before the later set in §15. Always `git pull --rebase` and never force-push.
 
 | Commit | What |
 |---|---|
@@ -356,9 +367,31 @@ Commits below `18f0448` (this handoff) on `main`. Another executor may still be 
 | `a329694` | Seasonal trees (autumn orange/red/yellow, winter sparse snow-dusted crowns; evergreens stay green); tornado made clearly visible (dark funnel, debris at the base) |
 | `f7bf89d` | Seasonal grass tufts and bushes (dry gold/brown in autumn, pale and snow-dusted in winter where trees take snow); tornado top fades into the cloud base at far zoom |
 
-Live 3D cache key after this work: `M3D_V = '68e73cd7dc'` in `assets/map.js` (bumped by `stamp_map3d.py`). If you change 3D assets, regenerate it; do not hard-code this value forever.
+3D cache key at that point: `M3D_V = '68e73cd7dc'` in `assets/map.js`. Superseded; see §15 for the later live value.
 
 
 ---
 
 *Refreshed 6 December 2026, 17:25-hour wrap-up (Europe/Istanbul, UTC+3), after the last map commits (`a95cfc7`, `a329694`, `f7bf89d`; live `M3D_V` `68e73cd7dc`). A future agent can continue from this file without the Grok Bot box, provided the Drive/box sources are restored for rebakes.*
+
+---
+
+## 15. Later additions (after `bb23e02`, all live)
+
+| Commit | What |
+|---|---|
+| `8facdf3` | Pirdevis voice: Worker `POST /tts`, Gemini TTS voice **Charon**, per-text KV cache (30 days), WebAudio warmth + light echo, fallback to the browser Turkish voice when quota runs out, 🔊 button per answer |
+| `a8df111` | Library: fixed the mirror-image page when turning (a leaf `filter`/`opacity` flattened the 3D); multi-strip curling page with a real back face; 3D tilt, page thickness by progress, moving candle light, dust motes, lightning lights the room, warm vignette; realistic page sound + candle crackle |
+| `1f3c9fb` | Living world 2 (`assets/map3d_life.js`): about 1000 caravans/travellers/riders, 9 bannered armies, about 720 ships (cog, oared galley, Viking longship, navy, pirate) at 1.2× on dense and sparse lanes, river barges, ships and boats at anchor in ports, 120 forest camps (tents, fire, smoke, night lights), herds, gull/crow flocks; close-range sounds follow mute; instanced + distance cut-off; ocean depth-precision fix |
+| `1b82235` | Pirdevis voice about 11% faster, pitch preserved (HTMLAudio + `preservesPitch`; applies to cached audio); browser-voice fallback rate 0.82 → 0.90 |
+| `6cc7cbd` | Weather and globe (`assets/map3d_wx.js`): regional weather cells each with its own strength — overcast, drizzle, rain, thunderstorm + lightning, hail, tornadic supercell, snow, blizzard, sea storm with big waves and foam, fog banks, sandstorm, heat haze, northern lights; storm tower + anvil clouds, ground cloud shadows; light/fog/colour change when entering a cell; layered rain, distance-delayed thunder, blizzard/sand/hail sounds (CC0/PD, `assets/sfx/wx/CREDITS.md`). Globe: baked cloud map (climate belts, cyclones), shadows on the ground, night lightning, Rayleigh + Mie atmosphere scattering, ocean glint |
+| `e2423bc` | Quiz and daily Kehanet: **Kâtip Yarışma** with **601** questions (`assets/katip/quiz.json`, generated by `/workspace/frp-timeline/site-build/quiz_gen.py`, Horaghfus-only ban list), daily **Günün Kehaneti** (`assets/katip/kehanet.json`, 20:00 TSİ day boundary, share, global stats), **Discord OAuth login** (scope `identify`) and leaderboard, spoken reactions (`assets/katip/vo/`), larger window with mode tabs. Worker `daily.js` holds the daily Discord post; it is **off** via `DAILY_ON = "0"` in `wrangler.toml`. Design: `/workspace/frp-timeline/t200_tales/discord_daily_cron_design.md` (box-only) |
+| `d34d7f0` | Storm polish: inside strong storm / sea storm / blizzard the view gets clearly darker and gloomier (by intensity and closeness, soft edges; light rain darkens little; lightning more striking in the dark); northern lights now visible; fog banks more distinct (distance fog reduced) |
+
+Live 3D cache key after `d34d7f0`: `M3D_V = 'f167bd23b4'` in `assets/map.js`.
+
+Quiz rebuild (box): `python3 /workspace/frp-timeline/site-build/quiz_gen.py` rewrites `assets/katip/quiz.json` and `assets/katip/kehanet.json` from `data.js`, `tags.js`, map places and riddles. It filters Inoraxium and other campaigns; do not loosen that filter.
+
+---
+
+*Refreshed 11 December 2026 (Europe/Istanbul, UTC+3) after the later feature commits through `d34d7f0`. A future agent can continue from this file.*
