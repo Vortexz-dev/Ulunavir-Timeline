@@ -1,68 +1,120 @@
-// t200 — 3D harita: HAVA DURUMU + MEVSİMLER (2D haritadaki kademeli hava sisteminin 3D karşılığı). Ayrı modül; map3d.js yalnızca init/tick/probe çağırır.
-// Kademeler (yeni hücre olasılığı): 1 hafif çisenti (%46), 2 sık bulut + yağmur (%28), 3 kara bulut + yağmur (%17), 4 gök gürültülü fırtına + şimşek (%9, aynı anda en çok 2),
-// 5 hortumlu fırtına: kendi zamanlayıcısı, açılışta asla yok, ilki 5-8 dk sonra, en çok 1. Güney Topraklarında yağmur/fırtına yok (arada kum fırtınası).
-// Yüksek dağlarda ve kuzeyde kar, Karduwh ormanlarında rüzgâr esintileri; mevsim döngüsü (zemin tonu, kışın kar örtüsü). "Mevsim ve hava" düğmesi hepsini kapatır.
+// t200/t204 — 3D harita: HAVA DURUMU + MEVSİMLER. Ayrı modül; map3d.js yalnızca init/tick/probe çağırır.
+// t204: bölgesel hava hücreleri (en çok 12, rüzgârla sürüklenir), her birinin kendi türü ve ŞİDDETİ var:
+//   kapalı/bulutlu, çisenti, yağmur, gök gürültülü fırtına (şimşek), dolu fırtınası, hortumlu süper hücre (nadir), kar, tipi (kuzey/dağlar),
+//   deniz fırtınası (dev dalgalar + köpük, okyanus gölgelendiricisine eklenir), sis kümeleri (vadiler, şafak), kum fırtınası (Güney Toprakları),
+//   sıcak pusu (güneyde açık gündüz), kuzey ışıkları (kuzeyde, bazı geceler).
+// Kamera bir hücreye girince ışık kararır, sis kalınlaşır, renkler griye/beyaza/turuncuya kayar, yağış yoğunlaşır, şimşek sahneyi aydınlatır.
+// Sesler: kendi küçük WebAudio grafiği (hafif/şiddetli yağmur katmanları, mesafe gecikmeli gök gürültüsü, fırtına/tipi rüzgârı, kum hışırtısı, dolu),
+//   harita ses düğmesi + ses seviyesine uyar, küre görünümünde ve hava kapalıyken susar; yumuşak geçişler (sert kesme yok).
 import * as THREE from './vendor/three/three.module.min.js';
 let X;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
 const Hm = (x, z) => X.yMesh(x, z);
 const SOUTH = (x, z) => x > 400 && x < 1090 && z > 1690 && z < 2040;          // Güney Toprakları
 const KARD = {x: 546, z: 425, r: 42};                                        // Karduwh Ormanları
 const SEASON_LEN = 480;                                                      // 2 gün-gece döngüsü = 1 mevsim (yıl 32 dk)
 let WX_ON = (() => { try { return localStorage.getItem('ulv-m3d-wx') !== '0'; } catch (e){ return true; } })();
 const active = () => WX_ON && X.clouds();
-const TI = [null, {w: .46, r: [22, 34], life: [40, 80], dark: 0, rain: .35}, {w: .28, r: [28, 42], life: [50, 95], dark: .4, rain: .62},
-  {w: .17, r: [32, 48], life: [60, 105], dark: .72, rain: .86}, {w: .09, r: [36, 54], life: [65, 110], dark: 1, rain: 1}, {w: 0, r: [40, 52], life: [85, 115], dark: 1, rain: 1}];
-const NC = 4, cells = Array.from({length: NC}, () => ({x: -1e4, z: -1e4, r: 30, a: 0, fl: 0, life: 0, age: 0, vx: 0, vz: 0, next: 0, f2: 0, tier: 0, dark: 0, rain: 0, seed: Math.random() * 100}));
-let T = 0, clockOn = 0, cap = 1 + ((Math.random() * 2) | 0), nextCap = rnd(90, 200), nextSpawn = rnd(3, 10), nextT5 = rnd(300, 480);
-const sand = {x: 0, z: 0, r: 60, a: 0, life: 0, age: 0, vx: 0, vz: 0, next: rnd(30, 90)};
+// weather kinds (values at intensity 1; each cell gets its own intensity I in .3..1 that scales radius, darkness, rain, wind and lightning rate)
+const K = {
+  over:  {n: 'Kapalı',          r: [36, 64], life: [80, 150], dark: .42, rain: 0,   snow: 0,   cloud: .7, bolt: 0,  wind: .15, y: 6.9},
+  driz:  {n: 'Çisenti',         r: [24, 40], life: [50, 100], dark: .26, rain: .34, snow: 0,   cloud: .5, bolt: 0,  wind: .1,  y: 6.8},
+  rain:  {n: 'Yağmur',          r: [28, 46], life: [60, 115], dark: .62, rain: .74, snow: 0,   cloud: .8, bolt: 0,  wind: .3,  y: 6.6},
+  storm: {n: 'Fırtına',         r: [32, 54], life: [65, 120], dark: 1,   rain: 1,   snow: 0,   cloud: 1,  bolt: 1,  wind: .75, y: 6.0, tower: 1},
+  hail:  {n: 'Dolu fırtınası',  r: [26, 42], life: [50, 95],  dark: 1,   rain: .9,  snow: 0,   cloud: 1,  bolt: .8, wind: .65, y: 6.0, tower: 1, hail: 1},
+  super: {n: 'Hortumlu fırtına', r: [40, 52], life: [85, 118], dark: 1,  rain: 1,   snow: 0,   cloud: 1,  bolt: 1,  wind: .95, y: 6.0, tower: 1},
+  snow:  {n: 'Kar',             r: [30, 52], life: [70, 130], dark: .42, rain: 0,   snow: .8,  cloud: .7, bolt: 0,  wind: .25, y: 6.7},
+  blizz: {n: 'Tipi',            r: [36, 60], life: [70, 125], dark: .72, rain: 0,   snow: 1,   cloud: .9, bolt: 0,  wind: 1,   y: 6.3},
+  sea:   {n: 'Deniz fırtınası', r: [38, 66], life: [75, 135], dark: 1,   rain: 1,   snow: 0,   cloud: 1,  bolt: .9, wind: 1,   y: 6.0, tower: 1, waves: 1},
+  fog:   {n: 'Sis',             r: [16, 32], life: [60, 120], dark: 0,   rain: 0,   snow: 0,   cloud: 0,  bolt: 0,  wind: 0,   y: 0, fog: 1}};
+const TIER = {fog: 0, over: 1, driz: 1, rain: 2, snow: 2, blizz: 3, storm: 4, hail: 4, sea: 4, super: 5};
+const NC = 12, cells = Array.from({length: NC}, () => ({x: -1e4, z: -1e4, r: 30, a: 0, fl: 0, life: 0, age: 0, vx: 0, vz: 0, next: 0, f2: 0, tier: 0, kind: null, I: 0, dark: 0, rain: 0, snow: 0, wind: 0, seed: Math.random() * 100}));
+let T = 0, clockOn = 0, cap = 4 + ((Math.random() * 3) | 0), nextCap = rnd(90, 200), nextSpawn = rnd(2, 6), nextT5 = rnd(300, 480), seeded = false;
+const WIND = {a: rnd(-.6, .6), ta: 0, next: 60};                              // prevailing wind (radians, ~west -> east), drifts slowly
+const sand = {x: 0, z: 0, r: 60, a: 0, life: 0, age: 0, vx: 0, vz: 0, I: 1, next: rnd(30, 90)};
 const gust = {a: 0, t: 0, next: rnd(8, 25), dir: 0};
+const AUR = {s: 0, night: false, k: 0};
 const V = {x: 0, z: 0, d: 1000};
-const SEA = {v: new THREE.Vector4(0, 0, 0, 0), u: null, p: 0, k: 0};   // x: autumn, y: winter, z: spring, w: on
+const SEA = {v: new THREE.Vector4(0, 0, 0, 0), u: null, p: 0, k: 0};
+const SHD = {value: Array.from({length: 8}, () => new THREE.Vector4())};      // t204: cloud shadow on the ground under each cell (x, z, r, strength)   // x: autumn, y: winter, z: spring, w: on
 
 function rr(a){ return a[0] + Math.random() * (a[1] - a[0]); }
 const alive = (c) => c.age < c.life;
 const nTier = (lo) => cells.filter((c) => alive(c) && c.tier >= lo).length;
+const nBolt = () => cells.filter((c) => alive(c) && c.kind && K[c.kind].bolt).length;
 function landPt(cx, cz, R){ for (let i = 0; i < 40; i++){ const a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * R, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; if (Hm(x, z) > .05 || Hm(x + 20, z) > .05) return [x, z]; } return null; }
-function spawn(c, tier){
-  const P = TI[tier], r = rr(P.r); let ok = false, x = 0, z = 0;
+function seaPt(cx, cz, R){ for (let i = 0; i < 40; i++){ const a = rnd(0, 6.283), r = Math.sqrt(Math.random()) * R, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; if (Hm(x, z) < -.08 && Hm(x + 25, z) < -.02 && Hm(x - 25, z + 15) < -.02) return [x, z]; } return null; }
+function coldAt(x, z){ return snowAt(x, z) > .45 || (SEA.u.value.y > .55 && z < 520 && x > -100 && x < 1100); }
+function pickKind(x, z, sea){
+  const u = Math.random();
+  if (sea) return u < .6 ? 'sea' : u < .8 ? 'rain' : 'over';
+  if (coldAt(x, z)) return u < .42 ? 'snow' : u < .68 ? 'blizz' : u < .88 ? 'over' : 'fog';
+  const p = X.DNC ? X.DNC.p : .3, dawn = p < .12 || p > .88 ? 1 : 0, lowL = Hm(x, z) < 1.6;
+  const W = [['over', .2], ['driz', .19], ['rain', .22], ['storm', clockOn < 40 ? 0 : .14], ['hail', clockOn < 40 ? 0 : .05], ['fog', lowL ? (dawn ? .26 : .07) : 0]];
+  let s = 0; for (const w of W) s += w[1]; let q = Math.random() * s; for (const w of W){ if ((q -= w[1]) <= 0) return w[0]; } return 'rain';
+}
+function setKind(c, kind, I){
+  const P = K[kind]; c.kind = kind; c.I = I; c.tier = TIER[kind];
+  c.dark = P.dark * (.55 + .45 * I); c.rain = P.rain * (.45 + .55 * I); c.snow = P.snow * (.5 + .5 * I); c.wind = P.wind * (.4 + .6 * I);
+}
+function spawn(c, kind, opt = {}){
+  let ok = false, x = 0, z = 0; const wantSea = kind === 'sea' || (!kind && Math.random() < .2);
   for (let i = 0; i < 30 && !ok; i++){
-    const near = Math.random() < .7 && V.d < 900, p = near ? landPt(V.x - 60, V.z, clamp(V.d * 1.6, 120, 420)) : landPt(1000, 900, 1100); if (!p) continue; [x, z] = p;
-    if (SOUTH(x, z) || SOUTH(x + 60, z + 20)) continue;
-    if (cells.some((o) => o !== c && alive(o) && Math.hypot(o.x - x, o.z - z) < o.r + r + 30)) continue;
-    if (Math.hypot(x - V.x, z - V.z) < r * 1.2 && T < 30) continue;   // not right on top of the viewer at load
-    ok = true;
+    const near = Math.random() < .7 && V.d < 900, R = clamp(V.d * 1.6, 120, 420), p = wantSea ? seaPt(near ? V.x : 900, near ? V.z : 900, near ? R * 1.3 : 1200) : (near ? landPt(V.x - 60, V.z, R) : landPt(1000, 900, 1100)); if (!p) continue; [x, z] = p;
+    const k = kind || pickKind(x, z, wantSea);
+    if (!K[k].fog && (SOUTH(x, z) || SOUTH(x + 60, z + 20))) continue;
+    if (cells.some((o) => o !== c && alive(o) && Math.hypot(o.x - x, o.z - z) < o.r + K[k].r[0] + 20)) continue;
+    if (!opt.atView && Math.hypot(x - V.x, z - V.z) < K[k].r[1] * 1.1 && T < 40) continue;   // not right on top of the viewer at load
+    kind = k; ok = true;
   }
   if (!ok) return false;
-  Object.assign(c, {x, z, r, tier, dark: P.dark, rain: P.rain, age: 0, life: Math.min(118, rr(P.life)), a: 0, fl: 0, vx: rnd(.25, .55), vz: rnd(-.08, .2), next: T + rnd(5, 10), seed: Math.random() * 100, bolts: 0, torn: tier === 5 ? {ox: rnd(-.3, .3), oz: rnd(-.3, .3), ph: rnd(0, 6)} : null});
+  const P = K[kind], I = opt.I != null ? opt.I : clamp(Math.pow(Math.random(), .8) * .75 + .3, .3, 1);
+  setKind(c, kind, I);
+  const r = rr(P.r) * (.78 + .32 * I), spd = P.fog ? rnd(.03, .08) : rnd(.22, .5) * (.7 + .5 * c.wind), wa = WIND.a + rnd(-.35, .35);
+  Object.assign(c, {x, z, r, age: 0, life: Math.min(160, rr(P.life)), a: 0, fl: 0, vx: Math.cos(wa) * spd, vz: Math.sin(wa) * spd, next: T + rnd(4, 9), seed: Math.random() * 100, bolts: 0, fy: 0, tornPos: null,
+    torn: kind === 'super' ? {ox: rnd(-.3, .3), oz: rnd(-.3, .3), ph: rnd(0, 6)} : null});
+  if (P.fog){ let m = 0; for (let a = 0; a < 6.28; a += .8) for (const q of [0, .5, .9]) m = Math.max(m, Hm(x + Math.cos(a) * r * q, z + Math.sin(a) * r * q)); c.fy = Math.max(0, Math.min(m, Hm(x, z) + .8)) + .06; }
   return true;
 }
-function pickTier(){ let u = Math.random(), k = 1; for (; k < 4; k++){ if (u < TI[k].w) break; u -= TI[k].w; } if (k === 4 && (nTier(4) >= 2 || clockOn < 45)) k = 3; return k; }
 function stepCells(dt){
   const on = active(); if (on) clockOn += dt;
+  WIND.next -= dt; if (WIND.next <= 0){ WIND.ta = clamp(WIND.a + rnd(-.5, .5), -.9, .9); WIND.next = rnd(60, 160); } WIND.a += (WIND.ta - WIND.a) * Math.min(1, dt * .01);
   if (on){
-    nextCap -= dt; if (nextCap <= 0){ const u = Math.random(); cap = u < .12 ? 0 : u < .4 ? 1 : u < .72 ? 2 : u < .92 ? 3 : 4; nextCap = rnd(90, 200); }
-    nextT5 -= dt; if (nextT5 <= 0){ const f = nTier(5) < 1 && nTier(4) < 2 ? cells.find((c) => !alive(c)) : null; if (f && spawn(f, 5)) nextT5 = 1e9; else nextT5 = 20; }
-    nextSpawn -= dt; if (nextSpawn <= 0){ nextSpawn = rnd(8, 30); if (cells.filter(alive).length < cap){ const f = cells.find((c) => !alive(c)); if (f) spawn(f, pickTier()); } }
+    if (!seeded && T > 1.5){ seeded = true;    // a lived-in sky from the first minute: a few mature cells around the view (never right on top of it)
+      for (let i = 0; i < 4; i++){ const f = cells.find((c) => !alive(c)); if (f && spawn(f, null)){ f.age = rnd(15, 40); f.life = Math.max(f.life, f.age + 60); } } }
+    nextCap -= dt; if (nextCap <= 0){ const u = Math.random(); cap = u < .08 ? 2 : u < .3 ? 4 : u < .6 ? 6 : u < .85 ? 8 : 10; nextCap = rnd(90, 200); }
+    nextT5 -= dt; if (nextT5 <= 0){ const f = nTier(5) < 1 && nBolt() < 3 ? cells.find((c) => !alive(c)) : null; if (f && spawn(f, 'super')) nextT5 = 1e9; else nextT5 = 20; }
+    nextSpawn -= dt; if (nextSpawn <= 0){ nextSpawn = rnd(5, 18); if (cells.filter(alive).length < cap){ const f = cells.find((c) => !alive(c)); if (f){ const ok = spawn(f, null); if (ok && K[f.kind].bolt && nBolt() > 3) f.life = 0; } } }
   }
   for (const c of cells){
-    if (!alive(c)){ if (c.tier){ if (c.tier === 5) nextT5 = rnd(480, 900); c.tier = 0; c.a = 0; c.x = -1e4; } continue; }
+    if (!alive(c)){ if (c.tier || c.kind){ if (c.kind === 'super') nextT5 = rnd(480, 900); c.tier = 0; c.kind = null; c.a = 0; c.x = -1e4; } continue; }
     if (!on) c.life = Math.min(c.life, c.age + 5);
     c.age += dt; c.x += c.vx * dt; c.z += c.vz * dt;
-    if (SOUTH(c.x + c.r * .5, c.z)) c.life = Math.min(c.life, c.age + 10);
-    const fin = c.tier >= 4 ? 14 : 10; c.a = clamp(Math.min(c.age / fin, (c.life - c.age) / fin), 0, 1);
-    if (c.tier >= 4 && c.a > .3){ if (T > c.next && bolts.filter((b) => b.t < .7).length < 2){ c.f2 = T; c.next = T + rnd(3, 11); strike(c); }
-      const e = T - c.f2; c.fl = e < 0 || e > .7 ? 0 : e < .08 ? 1 : e < .16 ? .25 : e < .24 ? .8 : Math.max(0, .8 - (e - .24) * 2); } else c.fl = 0;
+    const P = K[c.kind];
+    if (!P.fog && SOUTH(c.x + c.r * .5, c.z)) c.life = Math.min(c.life, c.age + 10);
+    if (c.kind === 'sea' && Hm(c.x, c.z) > .3) c.life = Math.min(c.life, c.age + 15);      // sea storms weaken over land
+    const fin = P.bolt ? 14 : P.fog ? 18 : 10; c.a = clamp(Math.min(c.age / fin, (c.life - c.age) / fin), 0, 1);
+    // intensity breathes a little (storm pulses), never the same storm twice
+    c.Ib = c.I * (.88 + .12 * Math.sin(T * .07 + c.seed));
+    if (P.bolt && c.a > .3){
+      const gap = lerp(16, 2.6, c.I) / P.bolt;
+      if (T > c.next && bolts.filter((b) => b.t < .7).length < 3){ c.f2 = T; c.next = T + gap * rnd(.4, 1.4); strike(c); }
+      const e = T - c.f2; c.fl = (e < 0 || e > .7 ? 0 : e < .08 ? 1 : e < .16 ? .25 : e < .24 ? .8 : Math.max(0, .8 - (e - .24) * 2)) * (.55 + .45 * c.I); } else c.fl = 0;
   }
   // sandstorm over the Southern Lands
   if (!on){ sand.a = Math.max(0, sand.a - dt / 5); if (sand.a <= 0) sand.age = sand.life; }
-  else if (sand.age >= sand.life){ sand.a = 0; sand.next -= dt; if (sand.next <= 0){ for (let k = 0; k < 30; k++){ const x = rnd(480, 1000), z = rnd(1760, 1990); if (Hm(x, z) > .05){ Object.assign(sand, {x: x - 40, z, r: rnd(55, 85), age: 0, life: rnd(70, 115), vx: rnd(.5, .9), vz: rnd(-.15, .15)}); break; } } sand.next = rnd(140, 300); } }
+  else if (sand.age >= sand.life){ sand.a = 0; sand.next -= dt; if (sand.next <= 0){ for (let k = 0; k < 30; k++){ const x = rnd(480, 1000), z = rnd(1760, 1990); if (Hm(x, z) > .05){ Object.assign(sand, {x: x - 40, z, r: rnd(50, 90), age: 0, life: rnd(70, 125), vx: rnd(.5, .9), vz: rnd(-.15, .15), I: rnd(.4, 1)}); break; } } sand.next = rnd(110, 260); } }
   else { sand.age += dt; sand.x += sand.vx * dt; sand.z += sand.vz * dt; sand.a = clamp(Math.min(sand.age / 18, (sand.life - sand.age) / 20), 0, 1); }
   // Karduwh wind gusts
   gust.next -= dt; if (gust.next <= 0 && on){ gust.t = rnd(5, 9); gust.next = rnd(18, 40); gust.dir = rnd(-.6, .6); }
   gust.t = Math.max(0, gust.t - dt); gust.a += ((gust.t > 0 ? 1 : 0) - gust.a) * Math.min(1, dt * 1.5);
+  // aurora: decided once per night (some nights none, some faint, some strong; stronger in winter)
+  const night = X.U.nightK.value > .5;
+  if (night && !AUR.night){ AUR.s = Math.random() < .3 ? 0 : rnd(.35, 1) * (.7 + .3 * SEA.u.value.y); } AUR.night = night;
+  AUR.k += ((on ? AUR.s * sst(.4, .9, X.U.nightK.value) : 0) - AUR.k) * Math.min(1, dt * .25);
 }
 
 // ------------------------------------------------------------ materials
@@ -70,35 +122,35 @@ const NOISE = `float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) *
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
   float fbm(vec2 p){ float s = 0.0, a = .5; for (int i = 0; i < 5; i++){ s += vn(p) * a; p = p * 2.03 + 17.1; a *= .5; } return s; }`;
 const FOG = 'float fogF(float d){ return 1.0 - exp(-fogK * fogK * d * d); }';
-let CLM, VEIL, BOLT, TORN, RAINP, SNOWP, SANDP, LEAFP, FLASH;
+let CLM, VEIL, BOLT, TORN, RAINP, SNOWP, SANDP, LEAFP, HAILP, FLASH;
 const SLICES = 7;
 function instGeo(base, n, attrs){ const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k in base.attributes) g.setAttribute(k, base.attributes[k]); const A = {};
   for (const [k, s] of attrs){ A[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); A[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, A[k]); } g.instanceCount = 0; return {g, A}; }
 function buildClouds(){
   const pg = new THREE.PlaneGeometry(2, 2, 1, 1); pg.rotateX(-Math.PI / 2);
-  const {g, A} = instGeo(pg, NC * SLICES + SLICES, [['iC', 4], ['iP', 4], ['iS', 2]]);
+  const {g, A} = instGeo(pg, NC * (SLICES + 8) + SLICES + 4, [['iC', 4], ['iP', 4], ['iS', 4]]);
   const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: {time: X.U.time, sunCol: X.U.sunCol, skyCol: X.U.skyCol, fogCol: X.U.fogCol, fogK: X.U.fogK, nightK: X.U.nightK, camPos: X.U.camPos},
-    vertexShader: `attribute vec4 iC; attribute vec4 iP; attribute vec2 iS; varying vec3 vP; varying vec4 vC; varying vec4 vI; varying vec2 vS;
+    vertexShader: `attribute vec4 iC; attribute vec4 iP; attribute vec4 iS; varying vec3 vP; varying vec4 vC; varying vec4 vI; varying vec4 vS;
       void main(){ vC = iC; vI = iP; vS = iS; vec3 w = vec3(iC.x, iP.w, iC.y) + position * vec3(iC.z * 1.3, 1.0, iC.z * 1.3); vP = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-    fragmentShader: `uniform float time, nightK, fogK; uniform vec3 sunCol, skyCol, fogCol, camPos; varying vec3 vP; varying vec4 vC; varying vec4 vI; varying vec2 vS; ${NOISE} ${FOG}
+    fragmentShader: `uniform float time, nightK, fogK; uniform vec3 sunCol, skyCol, fogCol, camPos; varying vec3 vP; varying vec4 vC; varying vec4 vI; varying vec4 vS; ${NOISE} ${FOG}
       void main(){
         vec2 q = (vP.xz - vC.xy) / vC.z; float r = length(q); if (r > 1.3) discard;
-        float k = vI.x, sl = vS.x, sand = vS.y;
+        float k = vI.x, sl = vS.x, sand = vS.y, fogB = vS.w, anv = vS.z;
         vec2 u = vP.xz * mix(.05, .09, sand) + vec2(time * mix(.006, .03, sand), 0.0) + vC.w;
         float n = fbm(u + sl * .37) * .75 + fbm(u * 3.1 - sl * .7) * .35;
         float lo = fbm(q * 1.7 + vC.w * 3.1) - .5; float shape = 1.0 - smoothstep(.2, 1.2, r + lo * 1.25 + (n - .55) * .55);
-        float th = mix(.40, .26, k) + abs(sl - 3.0) * .045;
+        float th = mix(.40, .26, k) + abs(sl - 3.0) * .045 + fogB * .06 - anv * .04;
         float d = smoothstep(th, th + .24, shape * (.55 + n * .7));
         if (d < .01) discard;
         float lit = clamp(.6 + (n - .5) * .9 + (sl - 3.0) * .07, .25, 1.1);
-        float above = smoothstep(-.3, .6, camPos.y - vI.w); vec3 cl = mix(vec3(.93, .94, .96), mix(vec3(.30, .32, .36), vec3(.70, .72, .76), above), k);
-        cl = mix(cl, vec3(.86, .56, .30), sand);
+        float above = smoothstep(-.3, .6, camPos.y - vI.w); vec3 cl = mix(vec3(.93, .94, .96), mix(vec3(.27, .29, .33), vec3(.76, .78, .82), above), k);
+        cl = mix(cl, vec3(.86, .56, .30), sand); cl = mix(cl, vec3(.9, .92, .94), fogB);
         vec3 base = cl * (skyCol * .85 + sunCol * .38) * lit;
         base *= 1.0 - nightK * .55;
         base += vec3(.75, .82, 1.0) * vI.z * clamp(1.2 - r, 0.0, 1.0) * (.25 + n * .9) * .8;
         float dist = length(vP - camPos);
-        float a = d * mix(.5 + .4 * k, .55, sand) * vI.y * smoothstep(.4, 5.0, dist); a *= mix(.03, 1.0, smoothstep(10.0, 70.0, dist)); float nearC = 1.0 - smoothstep(4.0, 16.0, dist); a *= 1.0 - nearC * (1.0 - smoothstep(.3, 2.2, abs(camPos.y - vP.y))) * .85;
+        float a = d * mix(.5 + .4 * k, .55, sand) * vI.y * smoothstep(.4, 5.0, dist); float below = smoothstep(.4, 1.4, vI.w - camPos.y) * (1.0 - fogB); a *= mix(mix(.03, 1.0, smoothstep(10.0, 70.0, dist)), 1.0, max(below, fogB)); a *= mix(1.0, .55 * smoothstep(.15, 3.0, dist), fogB); float nearC = 1.0 - smoothstep(4.0, 16.0, dist); a *= 1.0 - nearC * (1.0 - smoothstep(.3, 2.2, abs(camPos.y - vP.y))) * .85;
         gl_FragColor = vec4(mix(base, fogCol, fogF(dist) * .8), a);
       }`});
   CLM = {mesh: new THREE.Mesh(g, m), A, g}; CLM.mesh.frustumCulled = false; CLM.mesh.renderOrder = 11; X.scene.add(CLM.mesh);
@@ -125,6 +177,7 @@ function precip(n, kind){
   const P = {rain: ['vec3(0.0, -fract(o.y + time * .55 * (1.0 + o.w * .4)), 0.0)', 'vec2(.0011, .024)', 'vec3(.78, .82, .9)', '.24'],
     snow: ['vec3(sin(time * .6 + o.w * 9.0) * .04, -fract(o.y + time * .045 * (1.0 + o.w * .5)), cos(time * .5 + o.w * 7.0) * .04)', 'vec2(.0058, .0058)', 'vec3(1.0, 1.0, 1.0)', '.9'],
     sand: ['vec3(fract(o.x + time * .5 * (1.0 + o.w)) - o.x, sin(time * 2.0 + o.w * 20.0) * .02, 0.0)', 'vec2(.03, .0035)', 'vec3(.86, .62, .38)', '.35'],
+    hail: ['vec3(sin(o.w * 40.0) * .01, -fract(o.y + time * .95 * (1.0 + o.w * .35)), 0.0)', 'vec2(.0026, .0034)', 'vec3(.93, .96, 1.0)', '.95'],
     leaf: ['vec3(fract(o.x + time * .22 * (1.0 + o.w)) - o.x, sin(time * 3.0 + o.w * 30.0) * .03 - fract(time * .03 + o.z) * .2, sin(time * 2.0 + o.w * 11.0) * .05)', 'vec2(.006, .004)', 'mix(vec3(.45, .55, .18), vec3(.8, .55, .16), o.w)', '.85']}[kind];
   const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, uniforms: u,
     vertexShader: `uniform float time; uniform vec4 box; uniform vec2 wind; attribute vec4 iO; varying vec2 vU; varying vec4 vO;
@@ -136,12 +189,14 @@ function precip(n, kind){
       void main(){ vec4 o = vO; ${kind === 'rain' ? 'float a = (1.0 - abs(vU.x - .5) * 2.0) * smoothstep(0.0, .4, vU.y);' : 'float a = pow(max(0.0, 1.0 - length(vU - .5) * 2.0), 1.3);'}
         vec3 c = ${P[2]} * (skyCol * .9 + sunCol * .3 + .15) * (1.0 - nightK * .5) + flash * .6;
         gl_FragColor = vec4(c, a * k * ${P[3]}); }`});
-  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 12; mesh.visible = false; X.scene.add(mesh); return {mesh, u};
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 12; mesh.visible = false; X.scene.add(mesh); return {mesh, u, n};
 }
 // lightning bolts: jagged ribbons (camera-facing), additive, short-lived
 const bolts = [];
 function strike(c){
-  const a = Math.random() * 6.283, r = Math.random() * c.r * .6, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r, y0 = Math.max(0, Hm(x, z)), y1 = 6.8;
+  const a = Math.random() * 6.283, r = Math.random() * c.r * .6, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r, y0 = Math.max(0, Hm(x, z)), y1 = K[c.kind].y + .7;
+  wxThunder(x, z, c.I);
+  if (Math.random() < .35){ c.bolts = (c.bolts || 0) + 1; return; }     // in-cloud lightning: the cloud flashes, no visible channel
   const pts = []; let px = x, pz = z; const N = 14; for (let i = 0; i <= N; i++){ const t = i / N; pts.push([px, y1 + (y0 - y1) * t, pz]); px += rnd(-.5, .5); pz += rnd(-.5, .5); }
   const br = []; const bi = 4 + ((Math.random() * 5) | 0); let bx = pts[bi][0], bz = pts[bi][2]; for (let i = bi; i < Math.min(N, bi + 6); i++){ br.push([bx, pts[i][1] - (i - bi) * .15, bz]); bx += rnd(-.7, .7); bz += rnd(-.7, .7); }
   bolts.push({pts, br, t: 0, x, z}); if (bolts.length > 4) bolts.shift();
@@ -195,6 +250,8 @@ function buildTornado(){
 // ------------------------------------------------------------ seasons: tint injected into the terrain shaders (one-time recompile), safe no-op if the anchor is missing
 const ANCHOR = 'col = atmo(col, vP, camPos);';
 const SEASON_GLSL = `
+  for (int i = 0; i < 8; i++){ vec4 c = wxC[i]; if (c.w <= 0.0) continue; float dd = length(vP.xz - c.xy) / c.z + sin(vP.x * .083 + c.x) * sin(vP.z * .067 - c.y) * .09;
+    col *= 1.0 - c.w * (1.0 - smoothstep(.3, 1.0, dd)); }
   { vec3 dx = dFdx(vP), dy = dFdy(vP); vec3 nn = normalize(cross(dy, dx)); float flat_ = smoothstep(.55, .9, abs(nn.y));
     float gr = clamp((col.g - max(col.r, col.b) * .92) * 6.0, 0.0, 1.0) * step(.03, vP.y);
     vec3 aut = vec3(dot(col, vec3(.5, .45, .05))) * vec3(1.32, .98, .5);
@@ -270,7 +327,7 @@ function injectSeason(){
   X.scene.traverse((o) => { const m = o.material; if (!m || !m.isShaderMaterial || done.has(m)) return; done.add(m); if (m.uniforms && m.uniforms.impC) return;
     if (typeof m.fragmentShader !== 'string' || m.fragmentShader.indexOf(ANCHOR) < 0 || m.fragmentShader.indexOf('seasonV') >= 0) return;
     if (!/uniform\s+vec3[^;]*\bskyCol\b/.test(m.fragmentShader) && !/\bskyCol\b/.test(m.fragmentShader)) return;
-    m.fragmentShader = 'uniform vec4 seasonV;\n' + m.fragmentShader.replace(ANCHOR, SEASON_GLSL + ANCHOR);
+    m.fragmentShader = 'uniform vec4 seasonV; uniform vec4 wxC[8];\n' + m.fragmentShader.replace(ANCHOR, SEASON_GLSL + ANCHOR); m.uniforms.wxC = SHD;
     if (!m.uniforms.skyCol) m.uniforms.skyCol = X.U.skyCol; if (!m.uniforms.sunCol) m.uniforms.sunCol = X.U.sunCol;
     m.uniforms.seasonV = SEA.u; m.needsUpdate = true; n++; });
   return n;
@@ -296,57 +353,233 @@ function buildButton(){
   const cld = bar.querySelector('.m3d-cld'); if (cld && cld.nextSibling) bar.insertBefore(b, cld.nextSibling); else bar.appendChild(b); sync();
 }
 
+// ------------------------------------------------------------ t204: aurora (far north, some nights): additive curtains above the cloud decks
+let AURM = null;
+function buildAurora(){
+  const pg = new THREE.PlaneGeometry(1, 1, 200, 1);
+  const {g, A} = instGeo(pg, 3, [['iA', 4]]);
+  A.iA.array.set([-80, 720, -28, .13, 330, 1260, -78, .61, 880, 1520, -18, .37]); A.iA.needsUpdate = true; g.instanceCount = 3;
+  const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: {time: X.U.time, k: {value: 0}},
+    vertexShader: `uniform float time; attribute vec4 iA; varying vec2 vU; varying float vS;
+      void main(){ float u = position.x + .5, v = position.y + .5; vU = vec2(u, v); vS = iA.w;
+        float x = mix(iA.x, iA.y, u), z = iA.z + sin(u * 9.0 + time * .021 + iA.w * 5.0) * 15.0 + sin(u * 23.0 - time * .037 + iA.w * 2.0) * 5.0;
+        float y = 10.0 + v * (6.0 + 2.5 * sin(u * 13.0 + iA.w * 3.0 + time * .01));
+        gl_Position = projectionMatrix * viewMatrix * vec4(x, y, z, 1.0); }`,
+    fragmentShader: `uniform float time, k; varying vec2 vU; varying float vS; ${NOISE}
+      void main(){ float u = vU.x, v = vU.y;
+        float rays = vn(vec2(u * 520.0 + vS * 40.0, time * .22)) * .65 + vn(vec2(u * 140.0 - time * .06, vS * 9.0)) * .6;
+        float fold = .5 + .5 * sin(u * 46.0 + time * .07 + vS * 9.0 + vn(vec2(u * 7.0, time * .015 + vS)) * 7.0);
+        float body = smoothstep(0.0, .07, v) * pow(1.0 - v, 1.7) * smoothstep(0.0, .1, u) * smoothstep(1.0, .9, u);
+        vec3 c = mix(vec3(.12, 1.0, .5), vec3(.62, .22, .95), smoothstep(.3, .95, v)); c = mix(vec3(.95, .25, .5), c, smoothstep(0.0, .05, v));
+        float a = body * (.35 + rays) * (.4 + .6 * fold) * k;
+        gl_FragColor = vec4(c * a * .5, 1.0); }`});
+  AURM = new THREE.Mesh(g, m); AURM.frustumCulled = false; AURM.renderOrder = 9; AURM.visible = false; X.scene.add(AURM);
+}
+
+// ------------------------------------------------------------ t204: storm seas — big wind-driven swell, chop and whitecaps injected into the ocean shader (no extra geometry; ships stay visible)
+const OCN = {u: {wxS: {value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()]}, wxW: {value: new THREE.Vector2(1, 0)}}, n: 0};
+const OCN_FN = `uniform vec4 wxS[3]; uniform vec2 wxW;
+float wxSeaK(vec2 p){ float k = 0.0; for (int i = 0; i < 3; i++){ vec4 c = wxS[i]; if (c.w <= 0.0) continue;
+  float d = length(p - c.xy) / c.z + (vn(p * .06 + float(i) * 7.0) - .5) * .45; k = max(k, c.w * (1.0 - smoothstep(.4, 1.05, d))); } return k; }`;
+function injectOcean(){
+  let n = 0;
+  X.scene.traverse((o) => { const m = o.material; if (!m || !m.isShaderMaterial || m.userData.wxO || typeof m.fragmentShader !== 'string') return;
+    const f = m.fragmentShader; const A1 = 'vec3 n = normalize(nS * wSea', A2 = 'vec3 col = cSea * wSea + cLake * wL + cRiv * wR + cSw * wS;', A3 = 'foam += (1.0 - smoothstep(.0, .035, km)) * .25 * wL;';
+    if (f.indexOf('float w0 = waves(vW, t)') < 0 || f.indexOf(A1) < 0 || f.indexOf(A2) < 0 || f.indexOf(A3) < 0) return;
+    m.userData.wxO = 1;
+    m.fragmentShader = f.replace('void main(){', OCN_FN + '\nvoid main(){').replace(A1, `float wsk = wxSeaK(vW), wxF = 0.0;
+  if (wsk > .003){ vec2 wd = wxW, wp = vec2(dot(vW, wd), dot(vW, vec2(-wd.y, wd.x)));
+    float sw = wp.x * 1.7 + vn(wp * vec2(.08, .3)) * 4.0 - t * 1.25, sw2 = dot(vW, vec2(.8, .6)) * 3.1 + t * 1.6;
+    float ch0 = waves(vW * 2.4, t * 2.6), chx = waves(vW * 2.4 + vec2(e, 0.0), t * 2.6), chz = waves(vW * 2.4 + vec2(0.0, e), t * 2.6);
+    vec2 gr = wd * (cos(sw) * 1.15 + cos(sw2) * .25) + vec2(ch0 - chx, ch0 - chz) * 1.9;
+    nS = normalize(nS + vec3(gr.x, 0.0, gr.y) * wsk * (.3 + .7 * nearF));
+    float pch = smoothstep(.38, .72, vn(vW * .75 + vec2(t * .06, 0.0)) * .6 + vn(vW * 2.3 - t * .1) * .4);
+    wxF = wsk * (smoothstep(.55, .98, sin(sw) * .6 + sin(sw2) * .4) * pch * smoothstep(.3, .7, vn(vW * 6.0 + vec2(t * .5, 0.0))) * 1.3 + smoothstep(.64, .86, ch0) * (.35 + .5 * pch)); }
+  ` + A1).replace(A2, A2 + '\n  col = mix(col, vec3(.03, .055, .065) + vec3(.015, .02, .02) * vn(vW * .7), wsk * .78 * wSea);').replace(A3, A3 + '\n  foam += wxF * wSea;');
+    Object.assign(m.uniforms, OCN.u); m.needsUpdate = true; n++; });
+  return n;
+}
+
+// ------------------------------------------------------------ t204: weather sound (own small WebAudio graph; lazy; follows the map's sound switch + volume)
+const ADIR = new URL('./sfx/wx/', import.meta.url).href;
+const AF = {rainL: 'wx-rain-light.mp3', rainH: 'wx-rain-heavy.mp3', wind: 'wx-wind.mp3', t1: 'wx-thunder-1.mp3', t2: 'wx-thunder-2.mp3', t3: 'wx-thunder-3.mp3', t4: 'wx-thunder-4.mp3', t5: 'wx-thunder-5.mp3', t6: 'wx-thunder-6.mp3'};
+const WXA = {ctx: null, master: null, L: {}, buf: {}, busy: {}, last: 0, t: 0, ok: false, err: 0, pending: []};
+function aLevel(){ const A = window.__ulvMapAudio; if (!A || !A.isOn() || !WX_ON) return 0; if (X.root && X.root.classList.contains('m3d-glb')) return 0; return .5 * A.getVol() / 100; }
+function aLoad(k){
+  if (WXA.buf[k] || WXA.busy[k] || !WXA.ctx) return; WXA.busy[k] = 1;
+  fetch(ADIR + AF[k]).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then((ab) => new Promise((res, rej) => { const p = WXA.ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }))
+    .then((b) => { WXA.buf[k] = b; WXA.ok = true; }).catch((e) => { WXA.busy[k] = 0; if (WXA.err++ < 3) console.warn('hava sesi: ' + AF[k], e); });
+}
+function noiseBuf(sec, fn){ const c = WXA.ctx, n = Math.floor(c.sampleRate * sec), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); fn(d, c.sampleRate); return b; }
+function aInit(){
+  if (WXA.ctx) return WXA.ctx;
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+  try { WXA.ctx = new AC(); } catch (e){ return null; }
+  const c = WXA.ctx; WXA.master = c.createGain(); WXA.master.gain.value = 0;
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = .01; comp.release.value = .4; WXA.master.connect(comp); comp.connect(c.destination);
+  // loop layers: gain -> lowpass -> master (file layers start lazily when first needed)
+  const mk = (k, type, f, q) => { const g = c.createGain(); g.gain.value = 0; const fl = c.createBiquadFilter(); fl.type = type || 'lowpass'; fl.frequency.value = f || 18000; fl.Q.value = q || .5; g.connect(fl); fl.connect(WXA.master); WXA.L[k] = {g, f: fl, src: null}; };
+  mk('rainL'); mk('rainH'); mk('wind', 'lowpass', 1400, .4); mk('howl', 'bandpass', 700, 1.6); mk('hiss', 'bandpass', 4200, .6); mk('hail', 'highpass', 1800, .5);
+  // synthesised beds: fine sand / ice hiss (pinkish noise) and hail (sparse ice-pellet ticks)
+  const pink = noiseBuf(4, (d) => { let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < d.length; i++){ const w = Math.random() * 2 - 1; b0 = .997 * b0 + w * .029; b1 = .985 * b1 + w * .032; b2 = .95 * b2 + w * .048; d[i] = (b0 + b1 + b2 + w * .1) * .55; }
+    const x = 2048; for (let i = 0; i < x; i++){ const t = i / x; d[d.length - x + i] = d[d.length - x + i] * (1 - t) + d[i] * t; } });
+  const hail = noiseBuf(3, (d, sr) => { for (let n = 0; n < 1300; n++){ const at = Math.floor(Math.random() * (d.length - 400)), amp = Math.pow(Math.random(), 2.2) * .9, len = 60 + Math.random() * 220, fq = 2400 + Math.random() * 4200;
+    for (let i = 0; i < len; i++) d[at + i] += Math.sin(i / sr * fq * 6.283) * amp * Math.exp(-i / (len * .25)); } });
+  for (const [k, b] of [['hiss', pink], ['hail', hail]]){ const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(WXA.L[k].g); s.start(0, Math.random() * 2); WXA.L[k].src = s; }
+  // watchdog: the map stops ticking when it is closed or hidden -> fade out instead of hanging on
+  setInterval(() => { if (WXA.ctx && performance.now() - WXA.last > 600) WXA.master.gain.setTargetAtTime(0, WXA.ctx.currentTime, .2); }, 400);
+  return c;
+}
+function aStartLoop(k){
+  if (!AF[k]){ if (k === 'howl') aStartLoop('wind'); return; }
+  const L = WXA.L[k]; if (L.src) return; if (!WXA.buf[k]){ aLoad(k); return; }
+  const b = WXA.buf[k], s = WXA.ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopStart = .06; s.loopEnd = b.duration - .06;
+  if (k === 'wind'){ s.playbackRate.value = .92; }
+  s.connect(L.g); s.start(0, .06 + Math.random() * (b.duration - 1)); L.src = s;
+  if (k === 'wind' && !WXA.L.howl.src){ const h = WXA.ctx.createBufferSource(); h.buffer = b; h.loop = true; h.loopStart = .06; h.loopEnd = b.duration - .06; h.playbackRate.value = 1.27; h.connect(WXA.L.howl.g); h.start(0, Math.random() * (b.duration - 1)); WXA.L.howl.src = h; }
+}
+// thunder: delayed by distance (scaled for the map), duller and quieter far away, panned to the strike's side
+function wxThunder(x, z, I){
+  if (!WXA.ctx || !aLevel() || WXA.ctx.state !== 'running') return;
+  const cp = X.camera.position, gy = X.FP && X.FP.on ? 0 : Math.min(cp.y, V.d * .5), dist = Math.hypot(x - cp.x, z - cp.z, gy);
+  if (dist > 220) return;
+  const near = dist < 28, pool = near ? ['t1', 't4', 't5', 't3'] : ['t2', 't6', 't3', 't1'], k = pool[(Math.random() * pool.length) | 0];
+  for (const q of ['t1', 't2', 't3', 't4', 't5', 't6']) aLoad(q);
+  if (!WXA.buf[k]) return;
+  const c = WXA.ctx, when = c.currentTime + clamp(dist * .055, .08, 6) + rnd(0, .25);
+  const s = c.createBufferSource(); s.buffer = WXA.buf[k]; s.playbackRate.value = (near ? 1 : .86) * rnd(.92, 1.06);
+  const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260 + 9000 * Math.exp(-dist / 16); f.Q.value = .4;
+  const g = c.createGain(); g.gain.value = clamp((.35 + .65 * I) * (1 - sst(6, 220, dist) * .92), 0, 1) * 1.1;
+  const v = new THREE.Vector3(x, 3, z).applyMatrix4(X.camera.matrixWorldInverse); let out = g;
+  if (c.createStereoPanner){ const pn = c.createStereoPanner(); pn.pan.value = clamp(v.x / (Math.abs(v.z) + Math.abs(v.x) + 1e-3), -1, 1) * .75; g.connect(pn); out = pn; }
+  s.connect(f); f.connect(g); out.connect(WXA.master); s.start(when);
+}
+function aTick(S){
+  WXA.last = performance.now();
+  const lv = aLevel(); if (!lv && !WXA.ctx) return;
+  const c = aInit(); if (!c) return;
+  if (c.state === 'suspended' && lv) c.resume().catch(() => {});
+  if (WXA.last - WXA.t < 120) return; WXA.t = WXA.last;
+  const t = c.currentTime; WXA.master.gain.setTargetAtTime(lv, t, .35);
+  const near = S.near, tg = {
+    rainL: clamp(S.rain * 2.1, 0, 1) * (1 - .55 * sst(.55, 1, S.rain)) * near * .95,
+    rainH: sst(.32, 1, S.rain) * near * 1.05,
+    wind: clamp(Math.max(S.wind * .75, S.bliz * 1.05, S.sand * .8, S.sea * .9, S.storm * .35), 0, 1) * (.35 + .65 * near) * .8,
+    howl: (S.bliz * .9 + S.wind * .25 * S.storm) * near * (.75 + .25 * Math.sin(T * .37) * Math.sin(T * .13 + 1)) * .5,
+    hiss: (S.sand * .75 + S.bliz * .3) * near * .32,
+    hail: S.hail * near * .55};
+  for (const k in tg){ const L = WXA.L[k]; const v = lv ? tg[k] : 0; if (v > .002 && !L.src) aStartLoop(k); L.g.gain.setTargetAtTime(v, t, k === 'howl' ? .6 : 1.1); }
+  WXA.L.rainL.f.frequency.setTargetAtTime(1300 + 15000 * near * near, t, .8); WXA.L.rainH.f.frequency.setTargetAtTime(900 + 12000 * near * near, t, .8);
+  WXA.L.wind.f.frequency.setTargetAtTime(500 + 2600 * clamp(S.bliz + S.wind * .6 + S.sand * .4, 0, 1), t, .8);
+  WXA.L.howl.f.frequency.setTargetAtTime(520 + 420 * (.5 + .5 * Math.sin(T * .21)), t, .9);
+}
+
 // ------------------------------------------------------------ per frame
 const PROBE = {storm: 0, snow: 0, desert: 0};
 function snowAt(x, z){ const h = Math.max(0, Hm(x, z)) / (X.EX || 3); const buz = x > 1028 && x < 1344 && z > -64 && z < 198 ? 1 : 0; const north = x > 0 && x < 1024 && z < 140 ? sst(140, 40, z) : 0;
   return Math.max(buz, sst(3.2, 4.6, h), north * (.35 + .65 * SEA.u.value.y)); }
+const _c1 = new THREE.Color(), _c2 = new THREE.Color(), LOC = {};
 function tick(dt){
   T += dt; const cam = X.cam, fp = X.FP && X.FP.on, cp = X.camera.position;
   V.x = fp ? cp.x : cam.x; V.z = fp ? cp.z : cam.z; V.d = fp ? 2 : cam.d;
   stepCells(dt); seasonStep(dt); if (!SEA.inj || (T > SEA.inj && SEA.n === 0 && T < 30)){ SEA.n = injectSeason(); SEA.inj = T + 2; }
   if (T > (SEA.ti || 0) && T < 40){ SEA.tn = (SEA.tn || 0) + injectTrees(); SEA.ti = T + 6; }
+  if (!OCN.n && T > (OCN.t || 0) && T < 40){ OCN.n = injectOcean(); OCN.t = T + 3; }
   for (const b of bolts) b.t += dt;
   const on = active();
-  // clouds + veils
-  const A = CLM.A; let ni = 0, nv = 0; const VA = VEIL.A;
-  const putCell = (x, z, r, seed, dark, a, fl, y0, sandK) => { for (let s = 0; s < SLICES; s++){ const i = ni++; A.iC.array.set([x, z, r * (1 - Math.abs(s - 3) * .06), seed], i * 4); A.iP.array.set([dark, a, fl, y0 + s * (sandK ? .28 : .42)], i * 4); A.iS.array.set([s, sandK], i * 2); } };
-  for (const c of cells){ if (!alive(c) || c.a <= .01) continue; if (Math.hypot(c.x - V.x, c.z - V.z) > 1600) continue;
-    putCell(c.x, c.z, c.r, c.seed, c.dark, c.a * (c.tier === 1 ? .8 : 1), c.fl, c.tier >= 4 ? 6.0 : 6.8, 0);
-    const i = nv++; VA.iC.array.set([c.x + c.r * .05, c.z, c.r * .55, c.seed], i * 4); VA.iP.array.set([0, c.a * c.rain, 0, c.tier >= 4 ? 6.2 : 6.9], i * 4); }
-  if (sand.a > .01){ if (!sand.y0 || Math.abs(sand.yx - sand.x) > 4){ let m = 0; for (let a = 0; a < 6.28; a += .5) for (const q of [.3, .65, 1]) m = Math.max(m, Hm(sand.x + Math.cos(a) * sand.r * q, sand.z + Math.sin(a) * sand.r * q)); sand.y0 = Math.max(0, m) + .15; sand.yx = sand.x; } putCell(sand.x, sand.z, sand.r, 3.7, 0, sand.a * .9, 0, sand.y0, 1); const i = nv++; VA.iC.array.set([sand.x, sand.z, sand.r * .7, 1], i * 4); VA.iP.array.set([1, 0, 0, 2.2], i * 4); }
+  // clouds + veils: every cell is a stack of noise slices; storms grow a tower and a wide anvil, fog banks hug the ground
+  const A = CLM.A; let ni = 0, nv = 0; const VA = VEIL.A, MAXI = NC * (SLICES + 8) + SLICES + 4;
+  const putCell = (x, z, r, seed, dark, a, fl, y0, sandK, n = SLICES, dy = .42, shr = .06, anv = 0, fogB = 0) => { for (let s = 0; s < n && ni < MAXI; s++){ const i = ni++; const sl = n === SLICES ? s : 3 + (s - (n - 1) / 2) * (anv ? .9 : 1.4);
+    A.iC.array.set([x, z, r * (1 - Math.abs(s - (n - 1) / 2) * shr), seed], i * 4); A.iP.array.set([dark, a, fl, y0 + s * dy], i * 4); A.iS.array.set([sl, sandK, anv, fogB], i * 4); } };
+  for (const c of cells){ if (!alive(c) || c.a <= .01) continue; if (Math.hypot(c.x - V.x, c.z - V.z) > 1700) continue;
+    const P = K[c.kind], Ib = c.Ib || c.I;
+    if (P.fog){ putCell(c.x, c.z, c.r, c.seed, 0, c.a * (.45 + .4 * Ib), 0, c.fy, 0, 4, .09, .04, 0, 1); continue; }
+    putCell(c.x, c.z, c.r, c.seed, c.dark, c.a * (.55 + .45 * P.cloud) * (.8 + .2 * Ib), c.fl, P.y, 0);
+    if (P.tower && Ib > .4){ const wx = Math.cos(WIND.a), wz = Math.sin(WIND.a), tw = sst(.4, .8, Ib);
+      putCell(c.x + wx * c.r * .06, c.z + wz * c.r * .06, c.r * .58, c.seed + 3.1, c.dark * .85, c.a * tw, c.fl, P.y + 2.9, 0, 4, .48, .05);
+      putCell(c.x + wx * c.r * .3, c.z + wz * c.r * .3, c.r * (1.15 + .35 * Ib), c.seed + 7.3, c.dark * .42, c.a * tw * .85, c.fl * .6, P.y + 4.9, 0, 3, .2, .02, 1); }
+    if (c.kind === 'over' || c.kind === 'snow' || c.kind === 'blizz') putCell(c.x - c.r * .2, c.z + c.r * .15, c.r * 1.25, c.seed + 1.7, c.dark * .8, c.a * .55, 0, P.y + .9, 0, 3, .3, .03);   // broad stratus sheet
+    if (c.rain > .2 || c.snow > .2){ const i = nv++; VA.iC.array.set([c.x + c.r * .05, c.z, c.r * .55, c.seed], i * 4); VA.iP.array.set([0, c.a * Math.max(c.rain, c.snow * .55), 0, P.y + .2], i * 4); } }
+  if (sand.a > .01){ if (!sand.y0 || Math.abs(sand.yx - sand.x) > 4){ let m = 0; for (let a = 0; a < 6.28; a += .5) for (const q of [.3, .65, 1]) m = Math.max(m, Hm(sand.x + Math.cos(a) * sand.r * q, sand.z + Math.sin(a) * sand.r * q)); sand.y0 = Math.max(0, m) + .15; sand.yx = sand.x; } putCell(sand.x, sand.z, sand.r, 3.7, 0, sand.a * (.6 + .35 * sand.I), 0, sand.y0, 1); const i = nv++; VA.iC.array.set([sand.x, sand.z, sand.r * .7, 1], i * 4); VA.iP.array.set([1, 0, 0, 2.2], i * 4); }
   for (const [AT, g, n] of [[A, CLM.g, ni], [VA, VEIL.g, nv]]){ g.instanceCount = n; for (const k in AT){ AT[k].clearUpdateRanges(); AT[k].addUpdateRange(0, Math.max(1, n) * AT[k].itemSize); AT[k].needsUpdate = true; } }
   CLM.mesh.visible = ni > 0; VEIL.mesh.visible = nv > 0;
+  { let j = 0; for (const c of cells){ if (j >= 8) break; if (!alive(c) || c.a <= .01 || K[c.kind].fog) continue; SHD.value[j++].set(c.x, c.z, c.r * 1.02, on ? c.a * (.1 + .34 * c.dark) * (1 - X.U.nightK.value * .6) : 0); }
+    if (sand.a > .01 && j < 8) SHD.value[j++].set(sand.x, sand.z, sand.r, sand.a * .18 * sand.I); for (; j < 8; j++) SHD.value[j].w = 0; }
   // tornado
-  const tc = cells.find((c) => alive(c) && c.tier === 5 && c.a > .02);
+  const tc = cells.find((c) => alive(c) && c.kind === 'super' && c.a > .02);
   if (tc){ const t = TORN.mesh; t.visible = true; const tx = tc.x + tc.torn.ox * tc.r + Math.sin(T * .05 + tc.torn.ph) * 4, tz = tc.z + tc.torn.oz * tc.r + Math.cos(T * .04) * 4; t.position.set(tx, Math.max(0, Hm(tx, tz)) - .05, tz); t.material.uniforms.a.value = sst(.25, .8, tc.a); t.material.uniforms.ph.value = tc.torn.ph; t.rotation.y = -T * .9; t.scale.set(1, 1 - sst(25, 80, V.d) * .16, 1); TORN.dm.uniforms.px.value = X.renderer.domElement.height * .9;
     if (!tc.tornPos) tc.tornPos = [tx, tz]; tc.tornPos[0] = tx; tc.tornPos[1] = tz; } else TORN.mesh.visible = false;
   if (bolts.length) boltGeo(); else BOLT.mesh.visible = false;
+  // storm seas -> ocean shader (strongest 3 wet cells near the view; harmless over land)
+  { const S = OCN.u.wxS.value; let j = 0; const wl = cells.filter((c) => alive(c) && c.a > .02 && (c.kind === 'sea' || K[c.kind].bolt || c.kind === 'rain' || c.kind === 'blizz'))
+      .map((c) => [c, (c.kind === 'sea' ? 1 : K[c.kind].bolt ? .62 : c.kind === 'blizz' ? .45 : .3) * c.a * (.5 + .5 * (c.Ib || c.I))]).sort((p, q) => q[1] - p[1]);
+    for (; j < 3; j++){ const e = wl[j]; if (e) S[j].set(e[0].x, e[0].z, e[0].r * 1.05, on ? e[1] : 0); else S[j].set(0, 0, 1, 0); }
+    OCN.u.wxW.value.set(Math.cos(WIND.a), Math.sin(WIND.a)); }
   // local conditions at the view centre
-  let rainK = 0, stormK = 0, darkK = 0, flash = 0;
-  for (const c of cells){ if (!alive(c)) continue; const d = Math.hypot(c.x - V.x, c.z - V.z), inside = 1 - sst(c.r * .55, c.r * 1.05, d);
-    rainK = Math.max(rainK, inside * c.rain * c.a); darkK = Math.max(darkK, inside * (.25 + .75 * c.dark) * c.a); flash = Math.max(flash, c.fl * (1 - sst(c.r, c.r * 3, d)));
-    if (c.tier >= 4) stormK = Math.max(stormK, c.a * (1 - Math.min(1, d / (c.r * 2.2)))); }
-  const sandK = sand.a > .01 ? sand.a * (1 - sst(sand.r * .6, sand.r * 1.3, Math.hypot(sand.x - V.x, sand.z - V.z))) : 0;
-  const snowK = on ? snowAt(V.x, V.z) * (.55 + .45 * Math.sin(T * .02 + 1.3) * .5 + .225) : 0;
+  let rainK = 0, stormK = 0, darkK = 0, flash = 0, snowC = 0, blizK = 0, fogC = 0, hailK = 0, seaK = 0, windK = 0;
+  for (const c of cells){ if (!alive(c)) continue; const P = K[c.kind], d = Math.hypot(c.x - V.x, c.z - V.z), inside = (1 - sst(c.r * .5, c.r * 1.05, d)) * c.a, Ib = c.Ib || c.I;
+    rainK = Math.max(rainK, inside * c.rain); snowC = Math.max(snowC, inside * c.snow); windK = Math.max(windK, inside * c.wind);
+    if (!P.fog) darkK = Math.max(darkK, inside * (.15 + .85 * c.dark)); else fogC = Math.max(fogC, inside * (.55 + .45 * Ib));
+    if (c.kind === 'blizz') blizK = Math.max(blizK, inside * (.5 + .5 * Ib)); if (P.hail) hailK = Math.max(hailK, inside * Ib); if (P.waves && Hm(V.x, V.z) < 0) seaK = Math.max(seaK, inside * Ib);
+    flash = Math.max(flash, c.fl * (1 - sst(c.r, c.r * 3, d)));
+    if (P.bolt) stormK = Math.max(stormK, c.a * (1 - Math.min(1, d / (c.r * 2.2)))); }
+  const sandK = sand.a > .01 ? sand.a * (.5 + .5 * sand.I) * (1 - sst(sand.r * .6, sand.r * 1.3, Math.hypot(sand.x - V.x, sand.z - V.z))) : 0;
+  const locSnow = on ? snowAt(V.x, V.z) * (.55 + .45 * Math.sin(T * .02 + 1.3) * .5 + .225) : 0, snowK = Math.max(locSnow, snowC);
+  const nightK = X.U.nightK.value, dayK = 1 - nightK;
+  const heatK = on && SOUTH(V.x, V.z) ? dayK * (1 - sandK) * (.55 + .45 * Math.max(0, 1 - SEA.u.value.y - SEA.u.value.z * .3)) * (1 - darkK) : 0;
   const kard = Math.hypot(V.x - KARD.x, V.z - KARD.z) < KARD.r ? gust.a : 0;
-  // near-camera particles: only when low enough to be "in" the weather
-  const low = fp || V.d < 45, B = fp ? 1.2 : clamp(V.d * .55, .8, 9), cy = fp ? cp.y : Math.min(cp.y, Math.max(0, Hm(V.x, V.z)) + B * .5);
-  const setP = (P, k, wind) => { P.mesh.visible = low && k > .02; if (!P.mesh.visible) return; P.u.k.value = k; P.u.box.value.set(fp ? cp.x : cp.x * .5 + V.x * .5, cy, fp ? cp.z : cp.z * .5 + V.z * .5, B); P.u.wind.value.set(wind[0], wind[1]); P.u.flash.value = flash; };
-  setP(RAINP, rainK * (1 - snowK) * (fp ? 1 : 1 - sst(9, 16, V.d)), [.3, .1]); setP(SNOWP, snowK, [.15, .05]); setP(SANDP, sandK, [1, 0]); setP(LEAFP, kard, [1, gust.dir]);
-  // atmosphere: darker/greyer under storms, orange haze in sandstorms (updateDayNight recomputes these every frame)
-  const dim = darkK * .55 + sandK * .3;
-  if (dim > .01 || flash > .01){ X.sunLight.intensity *= 1 - dim * .7; X.hemi.intensity *= 1 - dim * .35; X.hemi.intensity += flash * .9;
-    const fc = X.U.fogCol.value; fc.lerp(new THREE.Color(.42, .44, .48), darkK * .45); fc.lerp(new THREE.Color(.78, .52, .3), sandK * .6); X.scene.fog.color.copy(fc); X.scene.background.copy(fc);
-    X.scene.fog.density *= 1 + darkK * .45 * (1 - sst(12, 40, V.d) * .7) + sandK * 1.6; X.U.fogK.value = X.scene.fog.density; }
-  PROBE.storm = Math.min(1, stormK * .85 + rainK * .25); PROBE.snow = snowK * (low ? 1 : .5); PROBE.desert = sandK;
+  Object.assign(LOC, {rain: rainK, storm: stormK, dark: darkK, snow: snowK, bliz: blizK, fog: fogC, hail: hailK, sea: seaK, wind: windK, sand: sandK, heat: heatK, flash});
+  // near-camera particles: only when low enough to be "in" the weather; density follows intensity
+  const low = fp || V.d < 45, B = fp ? 1.2 + blizK * .4 : clamp(V.d * .55, .8, 9), cy = fp ? cp.y : Math.min(cp.y, Math.max(0, Hm(V.x, V.z)) + B * .5);
+  const wx = Math.cos(WIND.a), wz = Math.sin(WIND.a);
+  const setP = (P, k, wind, n) => { P.mesh.visible = low && k > .02; if (!P.mesh.visible) return; P.u.k.value = Math.min(1.25, k); P.u.box.value.set(fp ? cp.x : cp.x * .5 + V.x * .5, cy, fp ? cp.z : cp.z * .5 + V.z * .5, B); P.u.wind.value.set(wind[0], wind[1]); P.u.flash.value = flash;
+    P.mesh.geometry.instanceCount = Math.max(50, Math.round(P.n * clamp(.3 + .8 * k, .3, 1))); };
+  const rw = .2 + windK * 1.1;
+  setP(RAINP, rainK * (1 - snowK) * (fp ? 1 : 1 - sst(9, 16, V.d)) * (1 + hailK * .2), [wx * rw, wz * rw]);
+  setP(SNOWP, snowK * (1 + blizK * .6), [wx * (.15 + blizK * 2.6), wz * (.05 + blizK * 1.2)]); setP(SANDP, sandK, [1 + sandK, 0]); setP(LEAFP, Math.max(kard, windK * .5 * (1 - snowK) * (1 - sst(.3, .8, rainK))), [1, gust.dir]);
+  setP(HAILP, hailK * (fp ? 1 : 1 - sst(9, 16, V.d)), [wx * rw * .5, wz * rw * .5]);
+  // atmosphere / colour grading: under a storm the light really drops, fog thickens, colours go grey; blizzards and fog banks white out;
+  // sandstorms orange; heat haze warm and milky; lightning lights up the whole scene. Strongest near the ground, gentle from high up.
+  const lowK = fp ? 1 : 1 - sst(30, 240, V.d), U = X.U;
+  const dim = clamp(darkK * .74 + sandK * .3 + blizK * .28 + fogC * .18 + snowC * .1, 0, .88) * (.3 + .7 * lowK);
+  if (dim > .004 || flash > .01 || heatK > .01 || fogC > .01 || AUR.k > .01){
+    X.sunLight.intensity *= 1 - dim * .85; X.hemi.intensity *= 1 - dim * .55; X.hemi.intensity += flash * 1.15 * (.4 + .6 * lowK);
+    const sc = U.sunCol.value, l = (sc.r + sc.g + sc.b) / 3; sc.lerp(_c1.setRGB(l, l, l * 1.04), dim * .6).multiplyScalar(1 - dim * .65);
+    sc.lerp(_c1.setRGB(sc.r * 1.08, sc.g * .98, sc.b * .86), heatK * .5);
+    U.skyCol.value.lerp(_c1.setRGB(.2, .215, .25).multiplyScalar(1 - nightK * .72), dim * .82); U.skyCol.value.r += flash * .55; U.skyCol.value.g += flash * .6; U.skyCol.value.b += flash * .8;
+    if (U.skyZen) U.skyZen.value.lerp(_c1.setRGB(.17, .19, .23).multiplyScalar(1 - nightK * .8), dim * .9);
+    if (U.gndCol) U.gndCol.value.multiplyScalar(1 - dim * .45);
+    const fc = U.fogCol.value; const st = darkK * (.5 + .5 * lowK);
+    fc.lerp(_c1.setRGB(.17, .185, .215).multiplyScalar(1 - nightK * .7), st * .86);
+    fc.lerp(_c1.setRGB(.80, .84, .89).multiplyScalar(1 - nightK * .75), Math.max(blizK * .85, fogC * .9, snowC * .3) * (.4 + .6 * lowK));
+    fc.lerp(_c1.setRGB(.78, .52, .3).multiplyScalar(1 - nightK * .6), sandK * .65); fc.lerp(_c1.setRGB(.9, .84, .72), heatK * .4);
+    fc.r += flash * .16; fc.g += flash * .18; fc.b += flash * .26;
+    X.scene.fog.color.copy(fc); X.scene.background.copy(fc);
+    // visibility: extra fog density ~ 1 / visibility (km), but never thicker than the viewing distance allows (keeps the view readable from above)
+    const reach = fp ? 0 : V.d * 2.4, vis = (s, km) => s / Math.max(km, reach);
+    const add = vis(fogC, 1.4) + vis(blizK, 2.6) + vis(snowC * .5, 9) + vis(rainK * darkK * .8, 8) + vis(rainK * .4, 22) + vis(sandK, 3) + vis(seaK, 6) + vis(heatK * .25, 40);
+    X.scene.fog.density = X.scene.fog.density * (1 + darkK * .35 + sandK * 1.2) + add * .62; U.fogK.value = X.scene.fog.density; }
+  // aurora
+  AURM.visible = AUR.k > .01; if (AURM.visible) AURM.material.uniforms.k.value = AUR.k * (1 - dim * .8);
+  // sound + probe for the map soundscape (it keeps its own location beds; when the weather sound engine runs, the old generic storm loop stays quiet)
+  const near = fp ? 1 : 1 - sst(14, 210, V.d);
+  aTick({near, rain: Math.max(rainK, hailK * .8), storm: stormK, wind: windK, bliz: blizK, sand: sandK, sea: seaK, hail: hailK});
+  PROBE.storm = WXA.ok ? 0 : Math.min(1, stormK * .85 + rainK * .25); PROBE.snow = snowK * (low ? 1 : .5); PROBE.desert = sandK;
 }
 export function init(ctx){
   X = ctx; SEA.u = {value: SEA.v};
-  buildClouds(); buildBolt(); buildTornado();
-  RAINP = precip(5000, 'rain'); SNOWP = precip(3500, 'snow'); SANDP = precip(2500, 'sand'); LEAFP = precip(900, 'leaf');
+  buildClouds(); buildBolt(); buildTornado(); buildAurora();
+  RAINP = precip(5000, 'rain'); SNOWP = precip(4200, 'snow'); SANDP = precip(2500, 'sand'); LEAFP = precip(900, 'leaf'); HAILP = precip(1800, 'hail');
   buildButton(); SEA.p = .2 + Math.random() * .05;   // start in late spring / summer
-  const api = {torn: () => { const c = cells.find((q) => alive(q) && q.tier === 5); return c && c.tornPos; }, stats: () => ({on: active(), cells: cells.filter(alive).map((c) => ({t: c.tier, x: Math.round(c.x), z: Math.round(c.z), r: Math.round(c.r), a: +c.a.toFixed(2)})), sand: +sand.a.toFixed(2), season: SEASON_TR[Math.floor(SEA.p * 4) % 4], sv: SEA.u.value.toArray().map((v) => +v.toFixed(2)), inj: SEA.n, injT: SEA.tn, bolts: bolts.length, probe: PROBE, nextT5: Math.round(nextT5)}),
-    force: (tier, x, z) => { const c = cells.find((q) => !alive(q)) || cells[0]; const ok = spawn(c, tier); if (ok && x != null){ c.x = x; c.z = z; } c.age = 15; return ok; },   // test hook (console only)
-    sand: (x, z) => { Object.assign(sand, {x, z, r: 70, age: 20, life: 100, a: 1, vx: .6, vz: 0}); }, season: (p) => { SEA.p = p; SEA.u.value.set(0, 0, 0, 1); for (let i = 0; i < 40; i++) seasonStep(.5); return api.stats().sv; }};
+  const api = {torn: () => { const c = cells.find((q) => alive(q) && q.kind === 'super'); return c && c.tornPos; }, stats: () => ({on: active(), cells: cells.filter(alive).map((c) => ({k: c.kind, t: c.tier, I: +c.I.toFixed(2), x: Math.round(c.x), z: Math.round(c.z), r: Math.round(c.r), a: +c.a.toFixed(2)})), sand: +sand.a.toFixed(2), season: SEASON_TR[Math.floor(SEA.p * 4) % 4], sv: SEA.u.value.toArray().map((v) => +v.toFixed(2)), inj: SEA.n, injT: SEA.tn, ocean: OCN.n, bolts: bolts.length, probe: PROBE, nextT5: Math.round(nextT5), aur: +AUR.k.toFixed(2),
+      loc: Object.fromEntries(Object.entries(LOC).map(([k, v]) => [k, +v.toFixed(2)])), snd: WXA.ctx ? {st: WXA.ctx.state, ok: WXA.ok, m: +WXA.master.gain.value.toFixed(3), L: Object.fromEntries(Object.entries(WXA.L).map(([k, l]) => [k, [+l.g.gain.value.toFixed(3), !!l.src]])), buf: Object.keys(WXA.buf)} : null}),
+    // test hooks (console only): force(kind|tier, x, z, I) puts a mature cell there
+    force: (kind, x, z, I) => { if (typeof kind === 'number') kind = ['driz', 'driz', 'rain', 'rain', 'storm', 'super'][kind] || 'rain'; const c = cells.find((q) => !alive(q)) || cells[0];
+      const ok = spawn(c, kind, {atView: true, I: I != null ? I : .9}); if (ok && x != null){ c.x = x; c.z = z; if (K[kind].fog){ c.fy = Math.max(0, Hm(x, z)) + .06; } } if (ok){ c.age = 15; c.life = Math.max(c.life, 120); } return ok; },
+    clear: () => { for (const c of cells) c.life = 0; sand.age = sand.life; }, wind: (a) => { WIND.a = WIND.ta = a; }, aurora: (s) => { AUR.s = s; AUR.night = true; AUR.k = s; },
+    sand: (x, z, I) => { Object.assign(sand, {x, z, r: 70, age: 20, life: 100, a: 1, vx: .6, vz: 0, I: I != null ? I : 1}); }, season: (p) => { SEA.p = p; SEA.u.value.set(0, 0, 0, 1); for (let i = 0; i < 40; i++) seasonStep(.5); return api.stats().sv; }};
   return {tick, probe: () => ({...PROBE}), api};
 }

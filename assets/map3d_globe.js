@@ -17,6 +17,36 @@ float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
              mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float fbm(vec3 p){ float a = .5, s = 0.; mat3 m = mat3(.00,.80,.60,-.80,.36,-.48,-.60,-.48,.64); for (int i = 0; i < 5; i++){ s += a * n3(p); p = m * p * 2.03; a *= .5; } return s; }`;
 
+// t204: bulut haritası bir kez GPU'da pişirilir (iklim kuşakları: ekvator yağmur kuşağı, kuru dönenceler, orta enlem fırtına kuşakları,
+// sarmal siklonlar ve gözlü tropik fırtınalar), sonra iki kabukta döndürülerek kullanılır: alçak kümülüs + yüksek sirrus; yere gölge düşer, gece tarafında şimşek çakar.
+const CLOUD_FN = `uniform sampler2D tCl;
+vec3 rotY(vec3 p, float a){ float ca = cos(a), sa = sin(a); return vec3(ca * p.x - sa * p.z, p.y, sa * p.x + ca * p.z); }
+vec2 uvOf(vec3 p){ return vec2(fract(atan(p.z, -p.x) / 6.2831853), asin(clamp(p.y, -1., 1.)) / 3.14159265 + .5); }
+vec4 clS(vec3 p){ vec2 uv = uvOf(p), u2 = vec2(fract(uv.x + .5) - .5, uv.y); vec2 dx = dFdx(uv), dy = dFdy(uv), dx2 = dFdx(u2), dy2 = dFdy(u2);
+  if (dot(dx, dx) + dot(dy, dy) > dot(dx2, dx2) + dot(dy2, dy2)){ dx = dx2; dy = dy2; } return textureGrad(tCl, uv, dx, dy); }`;
+const BAKE_F = `uniform float seed; varying vec2 vUv;
+vec3 llp(vec2 uv){ float lon = uv.x * 6.2831853, lat = (uv.y - .5) * 3.14159265, cl = cos(lat); return vec3(-cos(lon) * cl, sin(lat), sin(lon) * cl); }
+void main(){
+  vec3 p = llp(vUv); float lat = p.y, al = abs(lat);
+  float clim = .5 * exp(-pow(lat / .13, 2.)) + .55 * exp(-pow((al - .72) / .15, 2.)) + .2 * smoothstep(.86, .98, al) - .4 * exp(-pow((al - .40) / .11, 2.));
+  vec3 q = p * 2.0 + seed; vec3 w = vec3(fbm(q + 1.7), fbm(q + 9.2), fbm(q + 4.4)) - .5;
+  float cyc = 0.;
+  for (int i = 0; i < 11; i++){ float fi = float(i); float lo = h3(vec3(fi, 1.3, seed)) * 6.2831853, la = h3(vec3(fi, 2.7, seed)) * 2. - 1.;
+    bool trop = i > 7; la = sign(la) * (trop ? mix(.18, .3, abs(la)) : mix(.5, .84, abs(la)));
+    float cla = sqrt(1. - la * la); vec3 c = vec3(-cos(lo) * cla, la, sin(lo) * cla);
+    float dd = acos(clamp(dot(p, c), -1., 1.)), rad = (trop ? .1 : .26) * (.7 + .6 * h3(vec3(fi, 3.9, seed)));
+    if (dd < rad * 1.7){ vec3 t1 = normalize(cross(c, vec3(0., 1., 0.))), t2 = cross(c, t1); float ang = atan(dot(p, t2), dot(p, t1));
+      float arm = .5 + .5 * sin(ang * 2. - log(dd / rad + .03) * 5.5 * sign(la) + fbm(p * 9.) * 2.6); arm = smoothstep(.1, .95, arm * .65 + fbm(p * 15. + fi) * .55);
+      float m = smoothstep(rad * 1.7, rad * .15, dd), eye = trop ? smoothstep(rad * .05, rad * .14, dd) : 1.;
+      cyc = max(cyc, m * mix(arm, 1., trop ? .5 : .38) * eye * (trop ? 1.15 : .85)); } }
+  float n = fbm(p * vec3(2.6, 5.2, 2.6) + w * 2.3), det = fbm(p * 13. + w * 3.);
+  float v = n * .92 + clim * .5 + cyc * .62 + (det - .5) * .38;
+  float low = smoothstep(.57, .86, v) * (.75 + .25 * smoothstep(.3, .7, det));
+  float ci = fbm(vec3(p.x * 3., p.y * 24., p.z * 3.) + w * 1.6 + 11.); float cir = smoothstep(.56, .82, ci + clim * .14 + cyc * .1) * .75;
+  float storm = smoothstep(.8, .98, v + cyc * .1) * smoothstep(-.1, .25, clim + cyc);
+  gl_FragColor = vec4(low, cir, storm, 1.);
+}`;
+
 export async function createGlobe(ctx){
   const {renderer, cv, labelsEl, url} = ctx;
   const G = {on: false, disposed: false};
@@ -29,8 +59,14 @@ export async function createGlobe(ctx){
   const [J, tC, tN] = await Promise.all([fetch(url('globe/globe.json')).then((r) => r.json()), loadT('globe/g_c.webp'), loadT('globe/g_n.webp')]);
   for (const t of [tC, tN]){ t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.wrapS = THREE.RepeatWrapping; track(t); }
   tC.colorSpace = THREE.SRGBColorSpace;
+  // ---------- t204: bulut haritasını pişir (2048x1024, mipmapli)
+  const CT = track(new THREE.WebGLRenderTarget(2048, 1024, {wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false}));
+  CT.texture.wrapS = THREE.RepeatWrapping; CT.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  { const bs = new THREE.Scene(), bc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), bq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {seed: {value: 3.1}},
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: NOISE + BAKE_F, depthTest: false, depthWrite: false}));
+    bs.add(bq); const prev = renderer.getRenderTarget(); renderer.setRenderTarget(CT); renderer.render(bs, bc); renderer.setRenderTarget(prev); bq.geometry.dispose(); bq.material.dispose(); }
   const SUN = (() => { const s = llVec(J.conts[0].ll[0] + 62, 12); return s.normalize(); })();   // güneş: ilk bakışta Horaghfus gündüz, sağda alacakaranlık
-  const U = {sun: {value: SUN}, time: {value: 0}, cRot: {value: 0}, cOn: {value: 1}};
+  const U = {sun: {value: SUN}, time: {value: 0}, cRot: {value: 0}, cOn: {value: 1}, tCl: {value: CT.texture}};
   const spin = new THREE.Group(); scene.add(spin);         // gezegen + bulut + gemiler yavaşça döner (gece/gündüz kayar)
 
   // ---------- uzay gökyüzü (prosedürel yıldızlar + soluk galaksi bandı)
@@ -48,23 +84,26 @@ export async function createGlobe(ctx){
 
   // ---------- gezegen yüzeyi (gündüz albedo, gece şehir ışıkları + soluk yollar, okyanus parlaması, atmosfer pusu)
   const pm = track(new THREE.ShaderMaterial({uniforms: {...U, tC: {value: tC}, tN: {value: tN}, camP: {value: new THREE.Vector3()}},
-    vertexShader: 'varying vec2 vUv; varying vec3 vN, vW, vO; void main(){ vUv = uv; vO = normalize(position); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: NOISE + `uniform sampler2D tC, tN; uniform vec3 sun, camP; uniform float time, cRot, cOn; varying vec2 vUv; varying vec3 vN, vW, vO;
+    vertexShader: 'uniform vec3 sun; varying vec2 vUv; varying vec3 vN, vW, vO, vSO; void main(){ vUv = uv; vO = normalize(position); vSO = sun * mat3(modelMatrix); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: NOISE + CLOUD_FN + `uniform sampler2D tC, tN; uniform vec3 sun, camP; uniform float time, cRot, cOn; varying vec2 vUv; varying vec3 vN, vW, vO, vSO;
       void main(){ vec3 n = normalize(vN), v = normalize(camP - vW); vec3 al = texture2D(tC, vUv).rgb; vec4 nt = texture2D(tN, vUv);
         float land = nt.b, nd = dot(n, sun), day = smoothstep(-.12, .22, nd);
         vec3 diff = al * (max(nd, 0.) * vec3(1.05, 1., .94) * 1.25 + .035);
-        vec3 hv = normalize(sun + v); float sp = pow(max(dot(n, hv), 0.), 320.) * (1. - land) * step(0., nd) * .28; diff += vec3(1., .92, .8) * sp;
-        // bulut gölgesi (aynı bulut alanı, güneşe doğru kaydırılmış)
-        vec3 cp = vO; float ca = cos(cRot), sa = sin(cRot); cp = vec3(ca * cp.x - sa * cp.z, cp.y, sa * cp.x + ca * cp.z);
-        float cd = smoothstep(.52, .78, fbm(cp * 3.2 + vec3(0., 0., time * .004)) + .18 * fbm(cp * 11.)) * cOn;
-        diff *= 1. - cd * .45 * day;
+        // bulut gölgesi: bulut haritası güneş yönünde kaydırılarak (gölge bulutun altından biraz yana düşer)
+        vec3 cp = rotY(vO, cRot), so = rotY(normalize(vSO), cRot), sl = normalize(so - cp * dot(so, cp) + 1e-5);
+        float cd = clS(normalize(cp + sl * .014)).r * cOn, cdh = clS(cp).r * cOn;
+        diff *= 1. - cd * .55 * day;
+        // okyanusta güneş parıltısı (geniş + keskin), alacakaranlıkta turuncuya döner, bulut altında söner
+        vec3 hv = normalize(sun + v); float fz = .02 + .98 * pow(1. - max(dot(n, v), 0.), 5.);
+        float sp = (pow(max(dot(n, hv), 0.), 420.) * 1.3 + pow(max(dot(n, hv), 0.), 60.) * .07) * (1. - land) * smoothstep(-.02, .1, nd) * (1. - cdh * .85) * (.6 + fz);
+        diff += mix(vec3(1., .5, .22), vec3(1., .94, .84), smoothstep(.0, .3, nd)) * sp;
         float night = 1. - smoothstep(-.18, .08, nd);
         float city = nt.r * nt.r * 3.2 + nt.r * .7, road = nt.g * .22;
         float fl = .85 + .15 * n3(vO * 300. + time * .6);
-        vec3 glow = (vec3(1., .66, .32) * city * fl + vec3(1., .72, .4) * road) * night * (1. - cd * .6);
+        vec3 glow = (vec3(1., .66, .32) * city * fl + vec3(1., .72, .4) * road) * night * (1. - cdh * .7);
         float fr = pow(1. - max(dot(n, v), 0.), 3.);
-        vec3 haze = vec3(.32, .55, 1.) * fr * (.25 + .75 * day) * smoothstep(-.3, .3, nd) * .9;
-        vec3 term = vec3(1., .45, .2) * fr * exp(-pow(nd * 6., 2.)) * .5;
+        vec3 haze = vec3(.32, .55, 1.) * fr * (.25 + .75 * day) * smoothstep(-.3, .3, nd) * .3;
+        vec3 term = vec3(1., .45, .2) * fr * exp(-pow(nd * 6., 2.)) * .2;
         vec3 c = diff + glow + haze + term;
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
@@ -73,33 +112,47 @@ export async function createGlobe(ctx){
 
   // ---------- bulutlar: iki kabuk, güneşe doğru kendi gölgesi (hacimli görünüm)
   const cloudMat = (k) => track(new THREE.ShaderMaterial({uniforms: {...U, camP: pm.uniforms.camP, k: {value: k}}, transparent: true, depthWrite: false,
-    vertexShader: 'varying vec3 vO, vN, vW; void main(){ vO = normalize(position); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: NOISE + `uniform vec3 sun, camP; uniform float time, cRot, k; varying vec3 vO, vN, vW;
-      float dens(vec3 p){ return smoothstep(.52 + k * .06, .80, fbm(p * 3.2 + vec3(0., 0., time * .004)) + .18 * fbm(p * 11. + k)); }
-      void main(){ vec3 p = vO; float ca = cos(cRot), sa = sin(cRot); p = vec3(ca * p.x - sa * p.z, p.y, sa * p.x + ca * p.z);
-        vec3 n = normalize(vN), v = normalize(camP - vW); float d = dens(p); if (d < .01) discard;
-        vec3 sl = normalize(sun - n * dot(sun, n)); float sh = dens(p + sl * .018) - d;   // güneş tarafı parlak, arka kenar koyu
-        float nd = dot(n, sun), day = smoothstep(-.15, .25, nd);
-        float lit = clamp(.78 - sh * 1.8, .35, 1.15);
-        vec3 col = mix(vec3(.04, .05, .08), vec3(1., .99, .97) * lit, day) + vec3(1., .5, .25) * exp(-pow(nd * 5., 2.)) * .25 * d;
+    vertexShader: 'uniform vec3 sun; varying vec3 vO, vN, vW, vSO; void main(){ vO = normalize(position); vSO = sun * mat3(modelMatrix); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: NOISE + CLOUD_FN + `uniform vec3 sun, camP; uniform float time, cRot, k; varying vec3 vO, vN, vW, vSO;
+      void main(){ float ra = cRot * (k > .5 ? 1.55 : 1.); vec3 p = rotY(vO, ra); vec4 C = clS(p);
+        float d = (k > .5 ? C.g : C.r) * (.8 + .4 * n3(p * 7. + time * .006 + k * 5.)); if (d < .012) discard;
+        vec3 n = normalize(vN), v = normalize(camP - vW); float nd = dot(n, sun), day = smoothstep(-.16, .22, nd);
+        vec3 so = rotY(normalize(vSO), ra), sl = normalize(so - p * dot(so, p) + 1e-5);
+        float sh = k > .5 ? 0. : clS(normalize(p + sl * .011)).r - d;           // güneşe bakan yüz parlak, arka kenar ve kalın çekirdek koyu
+        float lit = clamp(.86 - sh * 2.1 - C.b * .22, .3, 1.12);
+        vec3 tint = mix(vec3(1., .5, .26), vec3(1., .985, .96), smoothstep(-.04, .3, nd));
+        vec3 col = mix(vec3(.022, .026, .04) + vec3(.02, .022, .03) * d, tint * lit * (.92 + .08 * d), day);
+        col = mix(col, col * vec3(.82, .88, 1.), (1. - lit) * day * .6);       // gölgede kalan taraf hafif mavi (gökyüzü ışığı)
+        // gece: fırtına çekirdeklerinde şimşek
+        vec3 cc = floor(p * 46.); float fk = step(.994, h3(cc + floor(time * 4.3) * 1.37)) * C.b * (1. - day) * (1. - k);
+        col += vec3(.75, .8, 1.) * fk * 1.6 * smoothstep(.55, .0, length(fract(p * 46.) - .5));
         float rim = pow(1. - max(dot(n, v), 0.), 2.);
-        gl_FragColor = vec4(col, d * mix(.92, .55, k) * (1. - rim * .5)); }`}));
+        gl_FragColor = vec4(col, clamp(d * mix(1.05, .5, k), 0., .97) * (1. - rim * .45)); }`}));
   const cl1 = new THREE.Mesh(track(new THREE.SphereGeometry(R * 1.008, 160, 80)), cloudMat(0)); cl1.renderOrder = 2;
   const cl2 = new THREE.Mesh(track(new THREE.SphereGeometry(R * 1.016, 160, 80)), cloudMat(1)); cl2.renderOrder = 3;
   spin.add(cl1, cl2);
 
   // ---------- atmosfer saçılması (kenar halkası; gündüz mavi, alacakaranlıkta turuncu)
-  const atm = new THREE.Mesh(track(new THREE.SphereGeometry(R * 1.06, 128, 64)), track(new THREE.ShaderMaterial({uniforms: {...U, camP: pm.uniforms.camP}, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  const atm = new THREE.Mesh(track(new THREE.SphereGeometry(R * 1.045, 128, 64)), track(new THREE.ShaderMaterial({uniforms: {...U, camP: pm.uniforms.camP}, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: 'varying vec3 vN, vW; void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: `uniform vec3 sun, camP; varying vec3 vN, vW;
-      void main(){ vec3 v = normalize(vW - camP); vec3 o = camP; float b = dot(o, v), c = dot(o, o) - ${(R * R).toFixed(1)};
-        // ışının gezegene en yakın noktası -> atmosfer kalınlığı
-        float tc = -b; vec3 pc = o + v * tc; if (tc > 0. && dot(pc, pc) < ${(R * R).toFixed(1)}) discard; float hgt = (length(pc) - ${R.toFixed(1)}) / ${(R * .06).toFixed(2)};
-        if (hgt < 0.) hgt = 0.; float den = exp(-hgt * 3.2) * smoothstep(1., .0, hgt);
-        vec3 nn = normalize(pc); float sd = dot(nn, sun); float day = smoothstep(-.35, .25, sd);
-        float mu = dot(v, sun); float mie = pow(max(mu, 0.), 12.) * .6;
-        vec3 ray = vec3(.28, .52, 1.) * day + vec3(1., .42, .15) * exp(-pow(sd * 4., 2.)) * .7;
-        gl_FragColor = vec4((ray + vec3(1., .85, .6) * mie * day) * den * 1.25, 1.); }`})));
+      const float R0 = ${R.toFixed(1)}, RA = ${(R * 1.045).toFixed(2)}, HR = ${(R * .0098).toFixed(3)}, HM = ${(R * .0032).toFixed(3)};
+      const vec3 BR = vec3(.058, .135, .331) / HR * .62; const float BM = .021 / HM;
+      vec2 rs(vec3 o, vec3 d, float r){ float b = dot(o, d), c = dot(o, o) - r * r, h = b * b - c; if (h < 0.) return vec2(1e9, -1e9); h = sqrt(h); return vec2(-b - h, -b + h); }
+      float chH(float X, float h, float mu){ float c = sqrt(X + h); return c / (c * max(mu, 0.) + 1.) * exp(-h); }   // Schüler'in Chapman yaklaşımı (yarım küre ışık yolu)
+      void main(){ vec3 d = normalize(vW - camP), o = camP; vec2 a = rs(o, d, RA); if (a.x > a.y || a.y < 0.) discard;
+        vec2 g = rs(o, d, R0); float t0 = max(a.x, 0.), t1 = a.y; if (g.x < g.y && g.x > 0.) t1 = g.x;
+        float seg = (t1 - t0) / 12.; vec3 sR = vec3(0.), sM = vec3(0.); float oR = 0., oM = 0.;
+        for (int i = 0; i < 12; i++){ vec3 x = o + d * (t0 + seg * (float(i) + .5)); float r = length(x), h = max(r - R0, 0.);
+          float dR = exp(-h / HR) * seg, dM = exp(-h / HM) * seg; oR += dR; oM += dM;
+          vec3 nx = x / r; float mu = dot(nx, sun);
+          float lR = HR * chH(R0 / HR, h / HR, mu), lM = HM * chH(R0 / HM, h / HM, mu);
+          float tc = dot(x, sun); float dm = length(x - sun * tc); float lit = tc > 0. ? 1. : smoothstep(R0 - .6, R0 + 1.8, dm);   // gezegen gölgesi (yumuşak)
+          vec3 att = exp(-(BR * (oR + lR) + BM * 1.1 * (oM + lM))) * lit; sR += att * dR; sM += att * dM; }
+        float mu = dot(d, sun), pR = .0596831 * (1. + mu * mu), gg = .76, pM = .1193662 * ((1. - gg * gg) * (1. + mu * mu)) / ((2. + gg * gg) * pow(1. + gg * gg - 2. * gg * mu, 1.5));
+        vec3 col = (sR * BR * pR + sM * BM * pM) * 25.;
+        col = 1. - exp(-col * 1.15);
+        gl_FragColor = vec4(col, 1.); }`})));
   atm.renderOrder = 4; scene.add(atm);
 
   // ---------- gemi ışıkları (deniz yollarında hareket eden noktalar; gece belirgin)
