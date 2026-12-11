@@ -19,34 +19,40 @@ float fbm(vec3 p){ float a = .5, s = 0.; mat3 m = mat3(.00,.80,.60,-.80,.36,-.48
 
 // t204: bulut haritası bir kez GPU'da pişirilir (iklim kuşakları: ekvator yağmur kuşağı, kuru dönenceler, orta enlem fırtına kuşakları,
 // sarmal siklonlar ve gözlü tropik fırtınalar), sonra iki kabukta döndürülerek kullanılır: alçak kümülüs + yüksek sirrus; yere gölge düşer, gece tarafında şimşek çakar.
-const CLOUD_FN = `uniform sampler2D tCl;
+// t218: bulutlar artık doku değil, gerçek zamanlı prosedürel (alan bükmeli çok oktavlı gürültü): enlem rüzgârları farklı hızlarda sürükler,
+// desen yavaşça şekil değiştirir/birleşir; iki kabuk + görüş yönünde paralaks = hacim hissi; yere yumuşak gölge; alacakaranlıkta sıcak saçılma.
+const CLOUD_FN = `
+uniform float cTime;
 vec3 rotY(vec3 p, float a){ float ca = cos(a), sa = sin(a); return vec3(ca * p.x - sa * p.z, p.y, sa * p.x + ca * p.z); }
-vec2 uvOf(vec3 p){ return vec2(fract(atan(p.z, -p.x) / 6.2831853), asin(clamp(p.y, -1., 1.)) / 3.14159265 + .5); }
-vec4 clS(vec3 p){ vec2 uv = uvOf(p), u2 = vec2(fract(uv.x + .5) - .5, uv.y); vec2 dx = dFdx(uv), dy = dFdy(uv), dx2 = dFdx(u2), dy2 = dFdy(u2);
-  if (dot(dx, dx) + dot(dy, dy) > dot(dx2, dx2) + dot(dy2, dy2)){ dx = dx2; dy = dy2; } return textureGrad(tCl, uv, dx, dy); }`;
-const BAKE_F = `uniform float seed; varying vec2 vUv;
-vec3 llp(vec2 uv){ float lon = uv.x * 6.2831853, lat = (uv.y - .5) * 3.14159265, cl = cos(lat); return vec3(-cos(lon) * cl, sin(lat), sin(lon) * cl); }
-void main(){
-  vec3 p = llp(vUv); float lat = p.y, al = abs(lat);
+float fbm6(vec3 p){ float a = .5, s = 0.; mat3 m = mat3(.00,.80,.60,-.80,.36,-.48,-.60,-.48,.64); for (int i = 0; i < 6; i++){ s += a * n3(p); p = m * p * 2.07; a *= .5; } return s; }
+// returns (low cloud, cirrus, storm cores)
+vec4 clP(vec3 p, float t){
+  float lat = p.y, al = abs(lat);
+  // zonal winds: trade winds westward near the equator, westerlies in mid-latitudes (differential rotation + shear)
+  float zw = mix(-.010, .016, smoothstep(.12, .55, al)) - .004 * smoothstep(.7, .95, al);
+  vec3 q = rotY(p, t * zw * 3.0);
   float clim = .5 * exp(-pow(lat / .13, 2.)) + .55 * exp(-pow((al - .72) / .15, 2.)) + .2 * smoothstep(.86, .98, al) - .4 * exp(-pow((al - .40) / .11, 2.));
-  vec3 q = p * 2.0 + seed; vec3 w = vec3(fbm(q + 1.7), fbm(q + 9.2), fbm(q + 4.4)) - .5;
+  // slow morph: domain warp that itself drifts
+  vec3 w = vec3(fbm(q * 2.1 + vec3(t * .013, 0., t * .007)), fbm(q * 2.1 + vec3(4.2, t * .009, 1.3)), fbm(q * 2.1 + vec3(8.1, 2.7, -t * .011))) - .5;
+  vec3 w2 = vec3(fbm(q * 5.3 + w * 2. + t * .02), fbm(q * 5.3 + w * 2. + 5.2 - t * .017), fbm(q * 5.3 - w * 2. + 9.1)) - .5;
+  // cyclones / tropical storms: a few analytic spirals drifting with the winds
   float cyc = 0.;
-  for (int i = 0; i < 11; i++){ float fi = float(i); float lo = h3(vec3(fi, 1.3, seed)) * 6.2831853, la = h3(vec3(fi, 2.7, seed)) * 2. - 1.;
-    bool trop = i > 7; la = sign(la) * (trop ? mix(.18, .3, abs(la)) : mix(.5, .84, abs(la)));
+  for (int i = 0; i < 7; i++){ float fi = float(i); bool trop = i > 4; float lo = h3(vec3(fi, 1.3, 3.1)) * 6.2831853 + t * .006 * (trop ? -1. : 1.), la = h3(vec3(fi, 2.7, 3.1)) * 2. - 1.;
+    la = sign(la) * (trop ? mix(.18, .3, abs(la)) : mix(.5, .84, abs(la)));
     float cla = sqrt(1. - la * la); vec3 c = vec3(-cos(lo) * cla, la, sin(lo) * cla);
-    float dd = acos(clamp(dot(p, c), -1., 1.)), rad = (trop ? .1 : .26) * (.7 + .6 * h3(vec3(fi, 3.9, seed)));
-    if (dd < rad * 1.7){ vec3 t1 = normalize(cross(c, vec3(0., 1., 0.))), t2 = cross(c, t1); float ang = atan(dot(p, t2), dot(p, t1));
-      float arm = .5 + .5 * sin(ang * 2. - log(dd / rad + .03) * 5.5 * sign(la) + fbm(p * 9.) * 2.6); arm = smoothstep(.1, .95, arm * .65 + fbm(p * 15. + fi) * .55);
+    float dd = acos(clamp(dot(q, c), -1., 1.)), rad = (trop ? .1 : .24) * (.7 + .6 * h3(vec3(fi, 3.9, 3.1)));
+    if (dd < rad * 1.7){ vec3 t1 = normalize(cross(c, vec3(0., 1., 0.))), t2 = cross(c, t1); float ang = atan(dot(q, t2), dot(q, t1));
+      float arm = .5 + .5 * sin(ang * 2. - log(dd / rad + .03) * 5.5 * sign(la) + fbm6(q * 12.) * 2.6 + t * .05); arm = smoothstep(.1, .95, arm * .65 + fbm(q * 15. + fi) * .55);
       float m = smoothstep(rad * 1.7, rad * .15, dd), eye = trop ? smoothstep(rad * .05, rad * .14, dd) : 1.;
       cyc = max(cyc, m * mix(arm, 1., trop ? .5 : .38) * eye * (trop ? 1.15 : .85)); } }
-  float n = fbm(p * vec3(2.6, 5.2, 2.6) + w * 2.3), det = fbm(p * 13. + w * 3.);
-  float v = n * .92 + clim * .5 + cyc * .62 + (det - .5) * .38;
-  float low = smoothstep(.57, .86, v) * (.75 + .25 * smoothstep(.3, .7, det));
-  float ci = fbm(vec3(p.x * 3., p.y * 24., p.z * 3.) + w * 1.6 + 11.); float cir = smoothstep(.56, .82, ci + clim * .14 + cyc * .1) * .75;
+  float n = fbm6(q * vec3(2.6, 5.0, 2.6) + w * 2.4), det = fbm6(q * 11. + w2 * 2.2 + w * 1.5), fine = n3(q * 34. + w2 * 3.);
+  float v = n * .9 + clim * .5 + cyc * .62 + (det - .5) * .42 + (fine - .5) * .12;
+  float low = smoothstep(.56, .84, v) * (.72 + .28 * smoothstep(.3, .7, det));
+  float ci = fbm6(vec3(q.x * 3.2, q.y * 22., q.z * 3.2) + w * 1.6 + vec3(11., t * .01, 0.)); float cir = smoothstep(.55, .8, ci + clim * .14 + cyc * .1) * .75;
   float storm = smoothstep(.8, .98, v + cyc * .1) * smoothstep(-.1, .25, clim + cyc);
-  gl_FragColor = vec4(low, cir, storm, 1.);
-}`;
-
+  return vec4(low, cir, storm, 1.);
+}
+vec4 clS(vec3 p){ return clP(p, cTime); }`;
 export async function createGlobe(ctx){
   const {renderer, cv, labelsEl, url} = ctx;
   const G = {on: false, disposed: false};
@@ -59,14 +65,8 @@ export async function createGlobe(ctx){
   const [J, tC, tN] = await Promise.all([fetch(url('globe/globe.json')).then((r) => r.json()), loadT('globe/g_c.webp'), loadT('globe/g_n.webp')]);
   for (const t of [tC, tN]){ t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); t.wrapS = THREE.RepeatWrapping; track(t); }
   tC.colorSpace = THREE.SRGBColorSpace;
-  // ---------- t204: bulut haritasını pişir (2048x1024, mipmapli)
-  const CT = track(new THREE.WebGLRenderTarget(2048, 1024, {wrapS: THREE.RepeatWrapping, wrapT: THREE.ClampToEdgeWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, depthBuffer: false}));
-  CT.texture.wrapS = THREE.RepeatWrapping; CT.texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  { const bs = new THREE.Scene(), bc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), bq = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({uniforms: {seed: {value: 3.1}},
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: NOISE + BAKE_F, depthTest: false, depthWrite: false}));
-    bs.add(bq); const prev = renderer.getRenderTarget(); renderer.setRenderTarget(CT); renderer.render(bs, bc); renderer.setRenderTarget(prev); bq.geometry.dispose(); bq.material.dispose(); }
   const SUN = (() => { const s = llVec(J.conts[0].ll[0] + 62, 12); return s.normalize(); })();   // güneş: ilk bakışta Horaghfus gündüz, sağda alacakaranlık
-  const U = {sun: {value: SUN}, time: {value: 0}, cRot: {value: 0}, cOn: {value: 1}, tCl: {value: CT.texture}};
+  const U = {sun: {value: SUN}, time: {value: 0}, cTime: {value: 0}, cRot: {value: 0}, cOn: {value: 1}};
   const spin = new THREE.Group(); scene.add(spin);         // gezegen + bulut + gemiler yavaşça döner (gece/gündüz kayar)
 
   // ---------- uzay gökyüzü (prosedürel yıldızlar + soluk galaksi bandı)
@@ -115,12 +115,18 @@ export async function createGlobe(ctx){
     vertexShader: 'uniform vec3 sun; varying vec3 vO, vN, vW, vSO; void main(){ vO = normalize(position); vSO = sun * mat3(modelMatrix); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: NOISE + CLOUD_FN + `uniform vec3 sun, camP; uniform float time, cRot, k; varying vec3 vO, vN, vW, vSO;
       void main(){ float ra = cRot * (k > .5 ? 1.55 : 1.); vec3 p = rotY(vO, ra); vec4 C = clS(p);
-        float d = (k > .5 ? C.g : C.r) * (.8 + .4 * n3(p * 7. + time * .006 + k * 5.)); if (d < .012) discard;
+        vec3 n0 = normalize(vN), vv = normalize(camP - vW); float mu = max(dot(n0, vv), .12);
+        vec3 vt = normalize(vv - n0 * dot(vv, n0) + 1e-5);
+        vec3 pp = normalize(p + rotY(vt, ra) * (k > .5 ? .010 : .006) / max(mu, .35) * .35);   // parallax: the shell is a slab, view ray shifts the sample
+        C = clS(pp);
+        float d = (k > .5 ? C.g : C.r) * (.78 + .3 * n3(pp * 9. + time * .006 + k * 5.) + .16 * n3(pp * 27. - time * .004)); if (d < .012) discard;
+        d = smoothstep(.02, .9, d);
         vec3 n = normalize(vN), v = normalize(camP - vW); float nd = dot(n, sun), day = smoothstep(-.16, .22, nd);
         vec3 so = rotY(normalize(vSO), ra), sl = normalize(so - p * dot(so, p) + 1e-5);
-        float sh = k > .5 ? 0. : clS(normalize(p + sl * .011)).r - d;           // güneşe bakan yüz parlak, arka kenar ve kalın çekirdek koyu
-        float lit = clamp(.86 - sh * 2.1 - C.b * .22, .3, 1.12);
-        vec3 tint = mix(vec3(1., .5, .26), vec3(1., .985, .96), smoothstep(-.04, .3, nd));
+        float sh = k > .5 ? 0. : clS(normalize(pp + sl * .011)).r - d;
+        float top = k > .5 ? 0. : clS(normalize(pp + sl * .004)).r;           // güneşe bakan yüz parlak, arka kenar ve kalın çekirdek koyu
+        float lit = clamp(.9 - sh * 2.1 - C.b * .22 - max(0., top - d) * .5, .3, 1.15);
+        vec3 tint = mix(vec3(1., .46, .2), vec3(1., .985, .96), smoothstep(-.06, .32, nd)); tint = mix(tint, vec3(1., .62, .38), exp(-pow(nd * 7., 2.)) * .45);
         vec3 col = mix(vec3(.022, .026, .04) + vec3(.02, .022, .03) * d, tint * lit * (.92 + .08 * d), day);
         col = mix(col, col * vec3(.82, .88, 1.), (1. - lit) * day * .6);       // gölgede kalan taraf hafif mavi (gökyüzü ışığı)
         // gece: fırtına çekirdeklerinde şimşek
@@ -154,6 +160,28 @@ export async function createGlobe(ctx){
         col = 1. - exp(-col * 1.15);
         gl_FragColor = vec4(col, 1.); }`})));
   atm.renderOrder = 4; scene.add(atm);
+
+
+  // ---------- t218: kutup ışıkları (kuzey + güney kutup ovali), yalnızca gece tarafında; ince ışınlı perdeler, yeşil/turkuaz, üstte mor
+  const aurM = track(new THREE.ShaderMaterial({uniforms: {...U, camP: pm.uniforms.camP}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+    vertexShader: 'uniform vec3 sun; varying vec3 vO, vN, vW, vSO; void main(){ vO = normalize(position); vSO = sun * mat3(modelMatrix); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: NOISE + `uniform vec3 sun, camP; uniform float time; varying vec3 vO, vN, vW, vSO;
+      void main(){ vec3 p = normalize(vO); float night = 1. - smoothstep(-.25, .02, dot(p, normalize(vSO)));
+        vec3 v = normalize(camP - vW); float edge = pow(1. - abs(dot(normalize(vN), v)), 1.5);      // limb brightening: curtains seen edge-on glow more
+        float acc = 0.; vec3 col = vec3(0.);
+        for (int k = 0; k < 2; k++){ float sg = k == 0 ? 1. : -1.; float lat = p.y * sg;
+          float lon = atan(p.z, p.x);
+          float oval = .875 + .035 * sin(lon * 2. + time * .05 + sg) + .02 * sin(lon * 5. - time * .03);
+          float d = lat - oval; float band = exp(-pow(d / .045, 2.)) * smoothstep(.7, .8, lat + .1);
+          float rays = .55 + .45 * n3(vec3(lon * 38., lat * 6., time * .35 + sg)) ; rays *= .7 + .3 * sin(lon * 90. + n3(vec3(lon * 9., time * .1, sg)) * 8.);
+          float shimmer = .75 + .25 * sin(time * 1.3 + lon * 7. + lat * 30.);
+          float hgt = clamp((lat - oval) / .06 + .5, 0., 1.);
+          vec3 c = mix(vec3(.15, 1., .45), vec3(.2, .85, .8), .5 + .5 * sin(lon * 3. + time * .2)); c = mix(c, vec3(.62, .25, .95), smoothstep(.55, 1., hgt) * .8);
+          float a = band * rays * shimmer; acc += a; col += c * a; }
+        float A = acc * night * (.55 + .9 * edge);
+        if (A < .003) discard;
+        gl_FragColor = vec4(col / max(acc, 1e-3) * A * .85, 1.); }`}));
+  const aur = new THREE.Mesh(track(new THREE.SphereGeometry(R * 1.035, 128, 64)), aurM); aur.renderOrder = 5; scene.add(aur);
 
   // ---------- gemi ışıkları (deniz yollarında hareket eden noktalar; gece belirgin)
   const L = J.lanes, NS = L.length * 2;
@@ -263,7 +291,7 @@ export async function createGlobe(ctx){
     }
   }
   G.frame = (dt) => {
-    clock += dt; U.time.value = clock; U.cRot.value = clock * .006;
+    clock += dt; U.time.value = clock; U.cTime.value = clock; U.cRot.value = clock * .006;
     spin.rotation.y = clock * .008 * (G.spinMul || 1);   // t168: 1x–8x slider                 // gezegen kendi ekseninde yavaşça (t163: 2x)
     const r = 1 - Math.exp(-dt * 6); ORB.lon += (ORB.glon - ORB.lon) * r; ORB.lat += (ORB.glat - ORB.lat) * r; ORB.d = Math.exp(Math.log(ORB.d) + (Math.log(ORB.gd) - Math.log(ORB.d)) * r);
     const a1 = clock * .02 + 1.2, a2 = clock * .009 + 4.0;

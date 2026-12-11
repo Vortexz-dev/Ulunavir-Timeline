@@ -642,7 +642,7 @@ function oceanFix(){ let n = 0; X.scene.traverse((o) => { const g = o.geometry, 
 // ------------------------------------------------------------ build
 function build(){
   try { oceanFix(); } catch (e){ DIAG.oceanErr = String(e); }
-  PS = {foam: new PSys(5000, {horizontal: true, soft: 1.2, ro: 5}), puff: new PSys(3000, {soft: 1.4, ro: 8}), glow: new PSys(2500, {additive: true, soft: 2.2, ro: 9})};
+  PS = {foam: new PSys(5000, {horizontal: true, soft: 1.2, ro: 5}), puff: new PSys(3000, {soft: 1.4, ro: 8}), glow: new PSys(2500, {additive: true, soft: 2.2, ro: 9})}; buildFarLights();
   const am = animMat(), sm = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
   const mk = (geo, mat, n, sc) => { const im = new THREE.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const ia = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2); ia.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iAnim', ia); im.userData.ia = ia; im.userData.sc = sc;
@@ -697,6 +697,26 @@ function build(){
   setTimeout(run, 400);
 }
 
+
+// t218: distant ship lights — tiny warm pinpoints that stay visible at ANY zoom (the close glow quads shrink below a pixel far away).
+let FARL = null;
+function buildFarLights(){
+  const N = 3000, g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(N), 1).setUsage(THREE.DynamicDrawUsage));
+  const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: {px: {value: 3}, fogK: X.U.fogK},
+    vertexShader: `attribute float aA; uniform float px, fogK; varying float vA; void main(){ vec4 mv = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = px;
+      float d = -mv.z; vA = aA * (1.0 - 0.55 * (1.0 - exp(-fogK * fogK * d * d))); }`,
+    fragmentShader: `varying float vA; void main(){ vec2 q = gl_PointCoord - .5; float r = length(q) * 2.0; if (r > 1.0) discard;
+      float core = smoothstep(1.0, .25, r), halo = pow(1.0 - r, 3.0) * .5; gl_FragColor = vec4(mix(vec3(1.0, .62, .28), vec3(1.0, .9, .7), core) * (core + halo) * vA, 1.0); }`});
+  FARL = {pts: new THREE.Points(g, m), g, m, n: 0, N}; FARL.pts.frustumCulled = false; FARL.pts.renderOrder = 9; X.scene.add(FARL.pts);
+}
+function farLamp(x, y, z, a){ if (!FARL || FARL.n >= FARL.N || a < .02) return; const i = FARL.n++; FARL.g.attributes.position.array.set([x, y, z], i * 3); FARL.g.attributes.aA.array[i] = a; }
+function flushFarLights(k){
+  if (!FARL) return; const n = FARL.n; FARL.pts.visible = n > 0 && k > .01;
+  if (n){ for (const a of [FARL.g.attributes.position, FARL.g.attributes.aA]){ a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; } }
+  FARL.m.uniforms.px.value = Math.max(2.2, X.renderer.getPixelRatio() * 2.6); FARL.n = 0;
+}
 // ------------------------------------------------------------ per-frame
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _v = new THREE.Vector3(), _s = new THREE.Vector3();
 function put(im, x, y, z, yaw, pitch, roll, sc, a0 = 0, a1 = 0, tint = 1){
@@ -796,6 +816,11 @@ function tick(dt){
   for (let i = FX.glow.length - 1; i >= 0; i--){ const f = FX.glow[i]; f.age += dt; if (f.age > f.life){ FX.glow[i] = FX.glow[FX.glow.length - 1]; FX.glow.pop(); continue; }
     const t = f.age / f.life; PS.glow.push(f.x, f.y, f.z, f.s * (1 + t), f.r, f.g, f.b, 1 - t); }
   if (FX.foam.length > 6000) FX.foam.splice(0, FX.foam.length - 6000);
+  // far pinpoints: fade in as the close glow quads become sub-pixel (d > ~140), full from ~420 out to the farthest zoom
+  { const fk = sst(140, 420, V.d) * nk;
+    if (fk > .01 && readyLanes){ for (const s of SHIPS){ if (!s.alive || (s.sink > 0)) continue; farLamp(s.x, .12, s.z, fk * .95); }
+      for (const a of ANCH){ if (a.sink > 0) continue; farLamp(a.x, .12, a.z, fk * .8); } for (const p of PIR){ if (p.sink > 0) continue; farLamp(p.x, .12, p.z, fk * .7); } }
+    flushFarLights(fk); }
   PS.foam.flush(); PS.puff.flush(); PS.glow.flush(); flushIM();
   void cp;
 }

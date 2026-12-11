@@ -196,23 +196,30 @@ const bolts = [];
 function strike(c){
   const a = Math.random() * 6.283, r = Math.random() * c.r * .6, x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r, y0 = Math.max(0, Hm(x, z)), y1 = K[c.kind].y + .7;
   wxThunder(x, z, c.I);
-  if (Math.random() < .35){ c.bolts = (c.bolts || 0) + 1; return; }     // in-cloud lightning: the cloud flashes, no visible channel
+  if (Math.random() < .18){ c.bolts = (c.bolts || 0) + 1; return; }     // fewer in-cloud-only flashes: most strikes show a visible forked bolt     // in-cloud lightning: the cloud flashes, no visible channel
   const pts = []; let px = x, pz = z; const N = 14; for (let i = 0; i <= N; i++){ const t = i / N; pts.push([px, y1 + (y0 - y1) * t, pz]); px += rnd(-.5, .5); pz += rnd(-.5, .5); }
   const br = []; const bi = 4 + ((Math.random() * 5) | 0); let bx = pts[bi][0], bz = pts[bi][2]; for (let i = bi; i < Math.min(N, bi + 6); i++){ br.push([bx, pts[i][1] - (i - bi) * .15, bz]); bx += rnd(-.7, .7); bz += rnd(-.7, .7); }
-  bolts.push({pts, br, t: 0, x, z}); if (bolts.length > 4) bolts.shift();
+  bolts.push({pts, br, t: 0, x, z}); if (bolts.length > 6) bolts.shift();
   c.bolts = (c.bolts || 0) + 1;
 }
 function boltGeo(){
-  const pos = [], al = []; const cp = X.camera.position;
-  const add = (P, w, a0) => { for (let i = 0; i < P.length - 1; i++){ const A = P[i], B = P[i + 1]; const d = new THREE.Vector3(B[0] - A[0], B[1] - A[1], B[2] - A[2]); const v = new THREE.Vector3(A[0] - cp.x, A[1] - cp.y, A[2] - cp.z); const s = new THREE.Vector3().crossVectors(d, v).normalize().multiplyScalar(w * (1 + v.length() * .004));
-      pos.push(A[0] - s.x, A[1] - s.y, A[2] - s.z, A[0] + s.x, A[1] + s.y, A[2] + s.z, B[0] + s.x, B[1] + s.y, B[2] + s.z, A[0] - s.x, A[1] - s.y, A[2] - s.z, B[0] + s.x, B[1] + s.y, B[2] + s.z, B[0] - s.x, B[1] - s.y, B[2] - s.z); for (let k = 0; k < 6; k++) al.push(a0); } };
-  for (const b of bolts){ if (b.t > .7) continue; const e = b.t, f = e < .08 ? 1 : e < .16 ? .3 : e < .26 ? .9 : Math.max(0, .9 - (e - .26) * 2.2); if (f <= 0) continue; add(b.pts, .05, f); add(b.br, .03, f * .7); }
-  const g = BOLT.mesh.geometry; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('al', new THREE.Float32BufferAttribute(al, 1)); g.computeBoundingSphere(); BOLT.mesh.visible = pos.length > 0;
+  const pos = [], al = [], kd = [], tn = []; const cp = X.camera.position;
+  // kind: 0 = soft glow halo, 1 = bright core ; tint 0 = normal storm (blue-white), 1 = magical vortex (violet / electric white)
+  const add = (P, w, a0, kind, tint) => { for (let i = 0; i < P.length - 1; i++){ const A = P[i], B = P[i + 1]; const d = new THREE.Vector3(B[0] - A[0], B[1] - A[1], B[2] - A[2]); const v = new THREE.Vector3(A[0] - cp.x, A[1] - cp.y, A[2] - cp.z);
+      const dist = v.length(), boost = 1 + Math.max(0, dist - 25) * .007;          // far bolts get wider so the forks still read
+      const s = new THREE.Vector3().crossVectors(d, v).normalize().multiplyScalar(w * boost * (1 + dist * .002));
+      pos.push(A[0] - s.x, A[1] - s.y, A[2] - s.z, A[0] + s.x, A[1] + s.y, A[2] + s.z, B[0] + s.x, B[1] + s.y, B[2] + s.z, A[0] - s.x, A[1] - s.y, A[2] - s.z, B[0] + s.x, B[1] + s.y, B[2] + s.z, B[0] - s.x, B[1] - s.y, B[2] - s.z);
+      for (let k = 0; k < 6; k++){ al.push(a0); kd.push(kind); tn.push(tint); } } };
+  for (const b of bolts){ if (b.t > .7) continue; const e = b.t, f = e < .08 ? 1 : e < .16 ? .3 : e < .26 ? .9 : Math.max(0, .9 - (e - .26) * 2.2); if (f <= 0) continue; const tt = b.magic ? 1 : 0;
+    add(b.pts, .2, f * .42, 0, tt); add(b.br, .13, f * .3, 0, tt);          // halo
+    add(b.pts, .06, f, 1, tt); add(b.br, .036, f * .75, 1, tt); }             // core
+  const g = BOLT.mesh.geometry; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('al', new THREE.Float32BufferAttribute(al, 1)); g.setAttribute('kd', new THREE.Float32BufferAttribute(kd, 1)); g.setAttribute('tn', new THREE.Float32BufferAttribute(tn, 1)); g.computeBoundingSphere(); BOLT.mesh.visible = pos.length > 0;
 }
 function buildBolt(){
   const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: 'attribute float al; varying float vA; void main(){ vA = al; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'varying float vA; void main(){ gl_FragColor = vec4(vec3(.8, .86, 1.0) * vA * 1.6, 1.0); }'});
+    vertexShader: 'attribute float al, kd, tn; varying float vA, vK, vT; void main(){ vA = al; vK = kd; vT = tn; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying float vA, vK, vT; void main(){ vec3 storm = mix(vec3(.55, .62, 1.0), vec3(1.0, 1.0, 1.0), vK); vec3 magic = mix(vec3(.30, .34, 1.0), vec3(.78, .86, 1.0), vK);
+      vec3 c = mix(storm, magic, vT); gl_FragColor = vec4(c * vA * mix(.9, 2.1, vK), 1.0); }`});
   BOLT = {mesh: new THREE.Mesh(new THREE.BufferGeometry(), m)}; BOLT.mesh.frustumCulled = false; BOLT.mesh.renderOrder = 13; BOLT.mesh.visible = false; X.scene.add(BOLT.mesh);
 }
 // tornado funnel (tier 5)
@@ -378,8 +385,8 @@ function buildAurora(){
 }
 
 // ------------------------------------------------------------ t204: storm seas — big wind-driven swell, chop and whitecaps injected into the ocean shader (no extra geometry; ships stay visible)
-const OCN = {u: {wxS: {value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()]}, wxW: {value: new THREE.Vector2(1, 0)}}, n: 0};
-const OCN_FN = `uniform vec4 wxS[3]; uniform vec2 wxW;
+const OCN = {u: {wxV: {value: new THREE.Vector4(1765.3, 416.7, 30, 0)}, wxS: {value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()]}, wxW: {value: new THREE.Vector2(1, 0)}}, n: 0};
+const OCN_FN = `uniform vec4 wxS[3], wxV; uniform vec2 wxW;
 float wxSeaK(vec2 p){ float k = 0.0; for (int i = 0; i < 3; i++){ vec4 c = wxS[i]; if (c.w <= 0.0) continue;
   float d = length(p - c.xy) / c.z + (vn(p * .06 + float(i) * 7.0) - .5) * .45; k = max(k, c.w * (1.0 - smoothstep(.4, 1.05, d))); } return k; }`;
 function injectOcean(){
@@ -480,6 +487,112 @@ function aTick(S){
   WXA.L.howl.f.frequency.setTargetAtTime(420 + 220 * (.5 + .5 * Math.sin(T * .21)), t, .9);
 }
 
+// ------------------------------------------------------------ t218: permanent giant black vortex storm over the Elf continent's enclosed bay (2D map whirlpool at 4503,1380 -> 3D 1765,417)
+const VTX = {x: 1765.3, z: 416.7, R: 46, cloud: null, sea: null, flash: 0, next: 6, t0: -1};
+function buildVortex(){
+  // swirling cloud disc: stacked-looking spiral cloud deck, dark core, ragged spiral arms
+  const cg = new THREE.PlaneGeometry(2, 2, 1, 1); cg.rotateX(-Math.PI / 2);
+  const cm = new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: {time: X.U.time, sunCol: X.U.sunCol, skyCol: X.U.skyCol, fogCol: X.U.fogCol, fogK: X.U.fogK, nightK: X.U.nightK, camPos: X.U.camPos, fl: {value: 0}, R: {value: VTX.R}},
+    vertexShader: `uniform float R; varying vec3 vP; varying vec2 vQ; void main(){ vQ = position.xz; vec3 w = vec3(${VTX.x.toFixed(1)}, 0.0, ${VTX.z.toFixed(1)}) + position * R * 1.25; w.y = 6.4 + (1.0 - length(position.xz)) * 1.6; vP = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+    fragmentShader: `uniform float time, nightK, fogK, fl, R; uniform vec3 sunCol, skyCol, fogCol, camPos; varying vec3 vP; varying vec2 vQ; ${NOISE} ${FOG}
+      void main(){ vec2 q = vQ * 1.25; float r = length(q); if (r > 1.22) discard; float an = atan(q.y, q.x);
+        float sw = an + 2.6 * log(r + .06) - time * .11;                  // logarithmic spiral, rotating
+        float arms = .5 + .5 * sin(sw * 3.0 + fbm(q * 2.2 + time * .01) * 3.0);
+        float n = fbm(vec2(cos(sw), sin(sw)) * 2.2 + r * 3.0 + time * .015) * .7 + fbm(q * 5.0 - time * .02) * .3;
+        float dens = smoothstep(.18, .72, arms * .55 + n * .65) * (1.0 - smoothstep(.78, 1.2, r + (n - .5) * .3));
+        float eye = smoothstep(.05, .2, r);                               // dark eye
+        float wall = exp(-pow((r - .27) / .1, 2.0));                      // eyewall
+        dens = clamp(dens * (.55 + .45 * eye) + wall * .8, 0.0, 1.0);
+        if (dens < .01) discard;
+        float shade = .55 + .45 * n;
+        vec3 dark = mix(vec3(.014, .014, .02), vec3(.06, .06, .075), shade) * (skyCol * .9 + sunCol * .25 + .25);
+        dark *= 1.0 - nightK * .45;
+        dark = mix(dark, vec3(.02, .02, .03), wall * .55 + (1.0 - eye) * .5);
+        dark += vec3(.62, .66, .95) * fl * dens * (.4 + .6 * n);
+        float dist = length(vP - camPos);
+        gl_FragColor = vec4(mix(dark, fogCol, fogF(dist) * .22), dens * .93 * smoothstep(1.22, 1.0, r + .02)); }`});
+  VTX.cloud = new THREE.Mesh(cg, cm); VTX.cloud.frustumCulled = false; VTX.cloud.renderOrder = 11; X.scene.add(VTX.cloud);
+  // sea maelstrom: dark spiral whirl on the water surface
+  const sg = new THREE.PlaneGeometry(2, 2, 1, 1); sg.rotateX(-Math.PI / 2);
+  const sm = new THREE.ShaderMaterial({transparent: true, depthWrite: false, uniforms: {time: X.U.time, nightK: X.U.nightK, fogCol: X.U.fogCol, fogK: X.U.fogK, camPos: X.U.camPos, fl: cm.uniforms.fl},
+    vertexShader: `varying vec3 vP; varying vec2 vQ; void main(){ vQ = position.xz; vec3 w = vec3(${VTX.x.toFixed(1)}, .045, ${VTX.z.toFixed(1)}) + position * ${(VTX.R * 1.2).toFixed(1)}; vP = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+    fragmentShader: `uniform float time, nightK, fogK, fl; uniform vec3 fogCol, camPos; varying vec3 vP; varying vec2 vQ; ${NOISE} ${FOG}
+      void main(){ vec2 q = vQ; float r = length(q); if (r > 1.0) discard; float an = atan(q.y, q.x);
+        float sw = an * 2.0 + 5.5 * log(r + .04) - time * .55;
+        float bands = .5 + .5 * sin(sw * 3.0 + fbm(q * 3.0) * 2.5);
+        float n = fbm(vec2(cos(sw), sin(sw)) * 1.8 + r * 4.0);
+        float m = (1.0 - smoothstep(.62, 1.0, r));
+        vec3 c = mix(vec3(.012, .02, .03), vec3(.07, .11, .14), bands * .6 + n * .4);
+        float foam = smoothstep(.62, .95, bands) * smoothstep(.08, .3, r) * (.4 + .6 * n);
+        c = mix(c, vec3(.55, .62, .66) * (1.0 - nightK * .6), foam * .38 * (1.0 - smoothstep(.5, .95, r)));
+        c = mix(c, vec3(.004, .006, .01), 1.0 - smoothstep(.0, .13, r));     // black funnel core
+        c += vec3(.5, .55, .8) * fl * .5;
+        float dist = length(vP - camPos);
+        gl_FragColor = vec4(mix(c, fogCol, fogF(dist) * .25), m * .9); }`});
+  VTX.sea = new THREE.Mesh(sg, sm); VTX.sea.frustumCulled = false; VTX.sea.renderOrder = 3; X.scene.add(VTX.sea);
+}
+// magical forked bolt inside / around the vortex: cloud-to-sea or cloud-to-cloud arc, violet-white (tint flag)
+function magicBolt(){
+  const a = rnd(0, 6.283), r = VTX.R * rnd(.12, .95), x = VTX.x + Math.cos(a) * r, z = VTX.z + Math.sin(a) * r;
+  const horiz = Math.random() < .4, y1 = 7.6 + rnd(-.6, 1.2), y0 = horiz ? y1 + rnd(-1.2, 1.2) : .1;
+  const ex = horiz ? x + Math.cos(a + 1.3) * rnd(8, 20) : x + rnd(-2, 2), ez = horiz ? z + Math.sin(a + 1.3) * rnd(8, 20) : z + rnd(-2, 2);
+  const pts = [], N = 16; for (let i = 0; i <= N; i++){ const t = i / N, j = i === 0 || i === N ? 0 : 1; pts.push([x + (ex - x) * t + rnd(-.9, .9) * j, y1 + (y0 - y1) * t + (horiz ? rnd(-.5, .5) * j : 0), z + (ez - z) * t + rnd(-.9, .9) * j]); }
+  const br = [], bi = 4 + ((Math.random() * 6) | 0); let bx = pts[bi][0], by = pts[bi][1], bz = pts[bi][2]; const M = 4 + ((Math.random() * 4) | 0);
+  for (let i = 0; i <= M; i++){ br.push([bx, by, bz]); bx += rnd(-1.1, 1.1) + (ex - x) * .08; bz += rnd(-1.1, 1.1) + (ez - z) * .08; by -= horiz ? rnd(-.4, .6) : rnd(.25, .6); }
+  const br2 = [], bj = Math.min(N - 2, bi + 3); let cx = pts[bj][0], cy = pts[bj][1], cz = pts[bj][2];
+  bolts.push({pts, br, t: 0, x, z, magic: true}); if (bolts.length > 6) bolts.shift();
+  for (let i = 0; i < 3; i++){ br2.push([cx, cy, cz]); cx += rnd(-1, 1); cz += rnd(-1, 1); cy -= horiz ? rnd(-.5, .5) : rnd(.2, .5); }
+  bolts.push({pts: br2, br: [], t: 0, x, z, magic: true}); if (bolts.length > 6) bolts.shift();
+  if (Math.hypot(VTX.x - V.x, VTX.z - V.z) < 260) wxThunder(x, z, .8);
+}
+function tickVortex(dt){
+  if (!VTX.cloud) return;
+  VTX.next -= dt;
+  if (VTX.next <= 0){ VTX.t0 = T; VTX.next = rnd(4, 11); }
+  const e = T - VTX.t0; VTX.flash = VTX.t0 < 0 || e > .6 ? 0 : e < .07 ? 1 : e < .14 ? .2 : e < .22 ? .75 : Math.max(0, .75 - (e - .22) * 2);
+  if (VTX.t0 >= 0 && VTX.struck !== VTX.t0){ VTX.struck = VTX.t0; magicBolt(); }
+  VTX.cloud.material.uniforms.fl.value = VTX.flash;
+  const far = Math.hypot(VTX.x - V.x, VTX.z - V.z) > 2400; VTX.cloud.visible = !far; VTX.sea.visible = !far;
+}
+
+// ------------------------------------------------------------ t218: sandstorm upgrade — layered blowing dust walls + swirling sand veils (a few large quads, cheap)
+let SANDW = null;
+function buildSandWalls(){
+  const NW = 7, pg = new THREE.PlaneGeometry(1, 1, 1, 1);
+  const g = new THREE.InstancedBufferGeometry(); g.index = pg.index; g.setAttribute('position', pg.attributes.position); g.setAttribute('uv', pg.attributes.uv);
+  const ia = new THREE.InstancedBufferAttribute(new Float32Array(NW * 4), 4); for (let i = 0; i < NW; i++) ia.array.set([i / NW, Math.random(), Math.random(), Math.random()], i * 4);
+  g.setAttribute('iW', ia); g.instanceCount = NW;
+  const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: {time: X.U.time, a: {value: 0}, cx: {value: 0}, cz: {value: 0}, cr: {value: 60}, gy: {value: 0}, dir: {value: 0}, sunCol: X.U.sunCol, skyCol: X.U.skyCol, fogCol: X.U.fogCol, fogK: X.U.fogK, nightK: X.U.nightK, camPos: X.U.camPos},
+    vertexShader: `attribute vec4 iW; uniform float cx, cz, cr, gy, dir, time; varying vec2 vU; varying vec4 vW; varying vec3 vP;
+      void main(){ vU = uv; vW = iW; float lay = iW.x;
+        float ang = dir + (iW.y - .5) * 1.1; vec2 fw = vec2(cos(ang), sin(ang)); vec2 side = vec2(-fw.y, fw.x);
+        float along = mix(-.75, .55, lay) * cr + sin(time * .2 + iW.z * 6.28) * cr * .05;
+        float hgt = cr * mix(.26, .5, iW.w) * (1.0 - lay * .35);
+        vec3 c = vec3(cx + fw.x * along, gy + hgt * .5, cz + fw.y * along);
+        vec3 w = c + vec3(side.x, 0.0, side.y) * position.x * cr * 2.1 + vec3(0.0, position.y * hgt, 0.0);
+        vP = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+    fragmentShader: `uniform float time, a, nightK, fogK; uniform vec3 sunCol, skyCol, fogCol, camPos; varying vec2 vU; varying vec4 vW; varying vec3 vP; ${NOISE} ${FOG}
+      void main(){ float lay = vW.x; vec2 uv = vU;
+        float flow = time * (.05 + lay * .02);
+        vec2 q = vec2(uv.x * 3.2 - flow * 2.2, uv.y * 2.0);
+        float n = fbm(q + vW.z * 9.0) * .65 + fbm(q * 2.7 - vec2(flow * 3.0, 0.0) + vW.w * 5.0) * .35;
+        float swirl = fbm(vec2(uv.x * 5.0 - flow * 3.0, uv.y * 3.0 + sin(uv.x * 9.0 + time * .7 + vW.z * 6.0) * .25));
+        float body = smoothstep(.0, .22, uv.y) * (1.0 - smoothstep(.45, 1.0, uv.y + (n - .5) * .5)) * smoothstep(0.0, .12, uv.x) * smoothstep(1.0, .88, uv.x);
+        float d = body * smoothstep(.28, .7, n * .6 + swirl * .5);
+        float top = smoothstep(.0, .8, uv.y);
+        vec3 dust = mix(vec3(.50, .31, .14), vec3(.84, .62, .34), top * .7 + n * .3) * (.8 + .35 * swirl);
+        vec3 c = dust * (skyCol * .8 + sunCol * .42 + .12) * (1.0 - nightK * .55);
+        float dist = length(vP - camPos);
+        gl_FragColor = vec4(mix(c, fogCol, fogF(dist) * .35), d * a * (.7 + .3 * (1.0 - lay))); }`});
+  SANDW = {mesh: new THREE.Mesh(g, m), m}; SANDW.mesh.frustumCulled = false; SANDW.mesh.renderOrder = 10; SANDW.mesh.visible = false; X.scene.add(SANDW.mesh);
+}
+function tickSandWalls(){
+  if (!SANDW) return; const on = sand.a > .01 && Math.hypot(sand.x - V.x, sand.z - V.z) < 1400;
+  SANDW.mesh.visible = on; if (!on) return;
+  const u = SANDW.m.uniforms; u.a.value = sand.a * (.55 + .45 * sand.I); u.cx.value = sand.x; u.cz.value = sand.z; u.cr.value = sand.r; u.gy.value = sand.y0 || 0; u.dir.value = Math.atan2(sand.vz, sand.vx);
+}
 // ------------------------------------------------------------ per frame
 const PROBE = {storm: 0, snow: 0, desert: 0};
 function snowAt(x, z){ const h = Math.max(0, Hm(x, z)) / (X.EX || 3); const buz = x > 1028 && x < 1344 && z > -64 && z < 198 ? 1 : 0; const north = x > 0 && x < 1024 && z < 140 ? sst(140, 40, z) : 0;
@@ -493,6 +606,7 @@ function tick(dt){
   if (!OCN.n && T > (OCN.t || 0) && T < 40){ OCN.n = injectOcean(); OCN.t = T + 3; }
   for (const b of bolts) b.t += dt;
   const on = active();
+  tickVortex(dt); tickSandWalls();
   // clouds + veils: every cell is a stack of noise slices; storms grow a tower and a wide anvil, fog banks hug the ground
   const A = CLM.A; let ni = 0, nv = 0; const VA = VEIL.A, MAXI = NC * (SLICES + 8) + SLICES + 4;
   const putCell = (x, z, r, seed, dark, a, fl, y0, sandK, n = SLICES, dy = .42, shr = .06, anv = 0, fogB = 0) => { for (let s = 0; s < n && ni < MAXI; s++){ const i = ni++; const sl = n === SLICES ? s : 3 + (s - (n - 1) / 2) * (anv ? .9 : 1.4);
@@ -563,7 +677,7 @@ function tick(dt){
     X.scene.fog.color.copy(fc); X.scene.background.copy(fc);
     // visibility: extra fog density ~ 1 / visibility (km), but never thicker than the viewing distance allows (keeps the view readable from above)
     const reach = fp ? 0 : V.d * 2.4, vis = (s, km) => s / Math.max(km, reach);
-    const add = vis(fogC, 3.2) + vis(blizK, 2.6) + vis(snowC * .5, 9) + vis(rainK * darkK * .8, 8) + vis(rainK * .4, 22) + vis(sandK, 3) + vis(seaK, 6) + vis(heatK * .25, 40);
+    const add = vis(fogC, 3.2) + vis(blizK, 2.6) + vis(snowC * .5, 9) + vis(rainK * darkK * .8, 8) + vis(rainK * .4, 22) + vis(sandK, 5) + vis(seaK, 6) + vis(heatK * .25, 40);
     X.scene.fog.density = X.scene.fog.density * (1 + darkK * .35 + sandK * 1.2) + add * .62; U.fogK.value = X.scene.fog.density; }
   // t204b: storm grading — a smoothed 'darkness' grade on the canvas itself (covers baked terrain light, impostors, water, everything).
   // Scales with intensity and proximity (light drizzle ~ -10 %, full storm / sea storm / blizzard ~ -55 %), eased at cell edges; lightning punches through it.
@@ -582,7 +696,7 @@ function tick(dt){
 }
 export function init(ctx){
   X = ctx; SEA.u = {value: SEA.v};
-  buildClouds(); buildBolt(); buildTornado(); buildAurora();
+  buildClouds(); buildBolt(); buildTornado(); buildAurora(); buildVortex(); buildSandWalls();
   RAINP = precip(5000, 'rain'); SNOWP = precip(4200, 'snow'); SANDP = precip(2500, 'sand'); LEAFP = precip(900, 'leaf'); HAILP = precip(1800, 'hail');
   setInterval(() => { if (X.root && X.root.classList.contains('m3d-glb') && (GR.g > 0 || X.renderer.domElement.style.filter)){ GR.g = 0; GR.sig = ''; X.renderer.domElement.style.filter = ''; } }, 250);   // globe view pauses tick(): never leave the storm grade on the planet
   buildButton(); SEA.p = .2 + Math.random() * .05;   // start in late spring / summer
