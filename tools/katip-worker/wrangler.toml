@@ -6,7 +6,7 @@ workers_dev = true
 
 [vars]
 SITE = "https://vortexz-dev.github.io/Ulunavir-Timeline"
-DAILY_ON = "0"
+DAILY_ON = "1"
 DAILY_FROM = "2026-12-11"
 DISCORD_CLIENT_ID = "1580704106241200363"
 
