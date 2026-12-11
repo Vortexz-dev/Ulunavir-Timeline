@@ -419,14 +419,17 @@ function aInit(){
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
   try { WXA.ctx = new AC(); } catch (e){ return null; }
   const c = WXA.ctx; WXA.master = c.createGain(); WXA.master.gain.value = 0;
-  const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = .01; comp.release.value = .4; WXA.master.connect(comp); comp.connect(c.destination);
+  const soft = c.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 6500; soft.Q.value = .5; WXA.master.connect(soft);
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = .01; comp.release.value = .4; soft.connect(comp); comp.connect(c.destination);
   // loop layers: gain -> lowpass -> master (file layers start lazily when first needed)
   const mk = (k, type, f, q) => { const g = c.createGain(); g.gain.value = 0; const fl = c.createBiquadFilter(); fl.type = type || 'lowpass'; fl.frequency.value = f || 18000; fl.Q.value = q || .5; g.connect(fl); fl.connect(WXA.master); WXA.L[k] = {g, f: fl, src: null}; };
-  mk('rainL'); mk('rainH'); mk('wind', 'lowpass', 1400, .4); mk('howl', 'bandpass', 700, 1.6); mk('hiss', 'bandpass', 4200, .6); mk('hail', 'highpass', 1800, .5);
+  mk('rainL'); mk('rainH'); mk('wind', 'lowpass', 1400, .4); mk('howl', 'bandpass', 520, .8); mk('hiss', 'lowpass', 520, .5); mk('hail', 'bandpass', 1500, .6);
+  { const hl = WXA.L.hail, lp2 = c.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 2600; hl.f.disconnect(); hl.f.connect(lp2); lp2.connect(WXA.master); }   // hail: no piercing top
   // synthesised beds: fine sand / ice hiss (pinkish noise) and hail (sparse ice-pellet ticks)
-  const pink = noiseBuf(4, (d) => { let b0 = 0, b1 = 0, b2 = 0; for (let i = 0; i < d.length; i++){ const w = Math.random() * 2 - 1; b0 = .997 * b0 + w * .029; b1 = .985 * b1 + w * .032; b2 = .95 * b2 + w * .048; d[i] = (b0 + b1 + b2 + w * .1) * .55; }
-    const x = 2048; for (let i = 0; i < x; i++){ const t = i / x; d[d.length - x + i] = d[d.length - x + i] * (1 - t) + d[i] * t; } });
-  const hail = noiseBuf(3, (d, sr) => { for (let n = 0; n < 1300; n++){ const at = Math.floor(Math.random() * (d.length - 400)), amp = Math.pow(Math.random(), 2.2) * .9, len = 60 + Math.random() * 220, fq = 2400 + Math.random() * 4200;
+  const pink = noiseBuf(4, (d) => { let b = 0; for (let i = 0; i < d.length; i++){ const w = Math.random() * 2 - 1; b = (b + .02 * w) / 1.02; d[i] = b * 3.5; }   // brown noise: deep, soft, no hiss
+    const x = 4096; for (let i = 0; i < x; i++){ const t = i / x; d[d.length - x + i] = d[d.length - x + i] * (1 - t) + d[i] * t; }
+    let m = 0; for (let i = 0; i < d.length; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < d.length; i++) d[i] /= m; });
+  const hail = noiseBuf(3, (d, sr) => { for (let n = 0; n < 1300; n++){ const at = Math.floor(Math.random() * (d.length - 400)), amp = Math.pow(Math.random(), 2.2) * .9, len = 60 + Math.random() * 220, fq = 900 + Math.random() * 1500;
     for (let i = 0; i < len; i++) d[at + i] += Math.sin(i / sr * fq * 6.283) * amp * Math.exp(-i / (len * .25)); } });
   for (const [k, b] of [['hiss', pink], ['hail', hail]]){ const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(WXA.L[k].g); s.start(0, Math.random() * 2); WXA.L[k].src = s; }
   // watchdog: the map stops ticking when it is closed or hidden -> fade out instead of hanging on
@@ -451,8 +454,8 @@ function wxThunder(x, z, I){
   if (!WXA.buf[k]) return;
   const c = WXA.ctx, when = c.currentTime + clamp(dist * .055, .08, 6) + rnd(0, .25);
   const s = c.createBufferSource(); s.buffer = WXA.buf[k]; s.playbackRate.value = (near ? 1 : .86) * rnd(.92, 1.06);
-  const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 260 + 9000 * Math.exp(-dist / 16); f.Q.value = .4;
-  const g = c.createGain(); g.gain.value = clamp((.35 + .65 * I) * (1 - sst(6, 220, dist) * .92), 0, 1) * 1.1;
+  const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 240 + 4200 * Math.exp(-dist / 16); f.Q.value = .4;
+  const g = c.createGain(); g.gain.value = clamp((.35 + .65 * I) * (1 - sst(6, 220, dist) * .92), 0, 1) * .8;
   const v = new THREE.Vector3(x, 3, z).applyMatrix4(X.camera.matrixWorldInverse); let out = g;
   if (c.createStereoPanner){ const pn = c.createStereoPanner(); pn.pan.value = clamp(v.x / (Math.abs(v.z) + Math.abs(v.x) + 1e-3), -1, 1) * .75; g.connect(pn); out = pn; }
   s.connect(f); f.connect(g); out.connect(WXA.master); s.start(when);
@@ -465,16 +468,16 @@ function aTick(S){
   if (WXA.last - WXA.t < 120) return; WXA.t = WXA.last;
   const t = c.currentTime; WXA.master.gain.setTargetAtTime(lv, t, .35);
   const near = S.near, tg = {
-    rainL: clamp(S.rain * 2.1, 0, 1) * (1 - .55 * sst(.55, 1, S.rain)) * near * .95,
-    rainH: sst(.32, 1, S.rain) * near * 1.05,
-    wind: clamp(Math.max(S.wind * .75, S.bliz * 1.05, S.sand * .8, S.sea * .9, S.storm * .35), 0, 1) * (.35 + .65 * near) * .8,
-    howl: (S.bliz * .9 + S.wind * .25 * S.storm) * near * (.75 + .25 * Math.sin(T * .37) * Math.sin(T * .13 + 1)) * .5,
-    hiss: (S.sand * .75 + S.bliz * .3) * near * .32,
-    hail: S.hail * near * .55};
+    rainL: clamp(S.rain * 2.1, 0, 1) * (1 - .55 * sst(.55, 1, S.rain)) * near * .7,
+    rainH: sst(.32, 1, S.rain) * near * .75,
+    wind: clamp(Math.max(S.wind * .75, S.bliz * 1.0, S.sand * .6, S.sea * .9, S.storm * .35), 0, 1) * (.3 + .7 * near) * .62,
+    howl: (S.bliz * .8 + S.wind * .2 * S.storm) * near * (.8 + .2 * Math.sin(T * .37) * Math.sin(T * .13 + 1)) * .28,
+    hiss: S.sand * near * .16 * (.8 + .2 * Math.sin(T * .23)),   // sandstorm: only a faint warm low rumble (was a 4 kHz hiss)
+    hail: S.hail * near * .3};
   for (const k in tg){ const L = WXA.L[k]; const v = lv ? tg[k] : 0; if (v > .002 && !L.src) aStartLoop(k); L.g.gain.setTargetAtTime(v, t, k === 'howl' ? .6 : 1.1); }
-  WXA.L.rainL.f.frequency.setTargetAtTime(1300 + 15000 * near * near, t, .8); WXA.L.rainH.f.frequency.setTargetAtTime(900 + 12000 * near * near, t, .8);
-  WXA.L.wind.f.frequency.setTargetAtTime(500 + 2600 * clamp(S.bliz + S.wind * .6 + S.sand * .4, 0, 1), t, .8);
-  WXA.L.howl.f.frequency.setTargetAtTime(520 + 420 * (.5 + .5 * Math.sin(T * .21)), t, .9);
+  WXA.L.rainL.f.frequency.setTargetAtTime(1200 + 4800 * near * near, t, .8); WXA.L.rainH.f.frequency.setTargetAtTime(900 + 5200 * near * near, t, .8);
+  WXA.L.wind.f.frequency.setTargetAtTime(S.sand > .05 && S.bliz < .05 ? 420 + 260 * S.sand : 450 + 1500 * clamp(S.bliz + S.wind * .6, 0, 1), t, .8);   // desert: warm, low
+  WXA.L.howl.f.frequency.setTargetAtTime(420 + 220 * (.5 + .5 * Math.sin(T * .21)), t, .9);
 }
 
 // ------------------------------------------------------------ per frame
