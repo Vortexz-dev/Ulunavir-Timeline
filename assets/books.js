@@ -314,7 +314,7 @@ function paginate(blocks, meas, anchorsIn){
 
 // ------------------------------------------------------------------ audio (WebAudio synthesis: no files, always quiet)
 var Sfx = (function(){
-  var ctx = null, out = null, wn = null, bn = null, rain = null, last = 0;
+  var ctx = null, out = null, wn = null, bn = null, rain = null, last = 0, rainBuf = null, rainLoad = 0, rainWant = false, rainLvl = 0;
   function ensure(){
     if (ctx){ if (ctx.state === 'suspended') try { ctx.resume(); } catch(e){} return ctx; }
     var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
@@ -380,26 +380,49 @@ var Sfx = (function(){
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.75 * level, t + 0.35 + Math.random() * 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     s.connect(lp); lp.connect(g); g.connect(out); s.start(t, Math.random() * 2); s.stop(t + d + 0.1);
   }
+  // t220: a real recorded rain loop (CC0, assets/sfx/lib/lib-rain.mp3) replaces the old synthesised noise bed; the synth stays only as a fallback if the file cannot load
+  function rainStart(level, buf){
+    var c = ctx; if (!c || !rainWant || rain) return;
+    var g = c.createGain(); g.gain.value = 0.0001; g.connect(out);
+    var a, b = null;
+    if (buf){
+      a = c.createBufferSource(); a.buffer = buf; a.loop = true;
+      var lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7600; lp.Q.value = 0.4;
+      a.connect(lp); lp.connect(g); a.start(0, Math.random() * Math.max(1, buf.duration - 1));
+    } else {
+      a = src(wn, true); var hp = c.createBiquadFilter(), lp1 = c.createBiquadFilter(), ga = c.createGain();
+      hp.type = 'highpass'; hp.frequency.value = 700; lp1.type = 'lowpass'; lp1.frequency.value = 5200; ga.gain.value = 0.07;
+      a.connect(hp); hp.connect(lp1); lp1.connect(ga); ga.connect(g);
+      b = src(bn, true); var lp2 = c.createBiquadFilter(), gb = c.createGain();
+      lp2.type = 'lowpass'; lp2.frequency.value = 380; gb.gain.value = 0.22; b.connect(lp2); lp2.connect(gb); gb.connect(g);
+      a.start(); b.start(c.currentTime, 1.3);
+    }
+    g.gain.setTargetAtTime(buf ? level : level * 0.55, c.currentTime, 1.2);
+    rain = {g:g, a:a, b:b, buf:!!buf};
+  }
   function rainOn(level){
     var c = ensure(); if (!c) return;
-    if (rain){ rain.g.gain.cancelScheduledValues(c.currentTime); rain.g.gain.setTargetAtTime(level, c.currentTime, 0.6); return; }
-    var g = c.createGain(); g.gain.value = 0.0001; g.connect(out);
-    var a = src(wn, true), hp = c.createBiquadFilter(), lp = c.createBiquadFilter(), ga = c.createGain();
-    hp.type = 'highpass'; hp.frequency.value = 700; lp.type = 'lowpass'; lp.frequency.value = 5200; ga.gain.value = 0.07;
-    a.connect(hp); hp.connect(lp); lp.connect(ga); ga.connect(g);
-    var b = src(bn, true), lp2 = c.createBiquadFilter(), gb = c.createGain();
-    lp2.type = 'lowpass'; lp2.frequency.value = 380; gb.gain.value = 0.22;
-    b.connect(lp2); lp2.connect(gb); gb.connect(g);
-    a.start(); b.start(c.currentTime, 1.3);
-    g.gain.setTargetAtTime(level, c.currentTime, 0.9);
-    rain = {g:g, a:a, b:b};
+    rainWant = true; rainLvl = level;
+    if (rain){ rain.g.gain.cancelScheduledValues(c.currentTime); rain.g.gain.setTargetAtTime(rain.buf ? level : level * 0.55, c.currentTime, 0.6); return; }
+    if (rainBuf) return rainStart(level, rainBuf);
+    if (rainLoad === 1) return;
+    if (rainLoad === 2) return rainStart(level, null);
+    rainLoad = 1;
+    try {
+      fetch('assets/sfx/lib/lib-rain.mp3?v=t220').then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .then(function(ab){ return new Promise(function(ok, no){ var p = c.decodeAudioData(ab, ok, no); if (p && p.then) p.then(ok, no); }); })
+        .then(function(buf){ rainBuf = buf; rainLoad = 0; rainStart(rainLvl, buf); })
+        .catch(function(){ rainLoad = 2; rainStart(rainLvl, null); });
+    } catch(e){ rainLoad = 2; rainStart(level, null); }
   }
   function rainOff(){
+    rainWant = false;
     if (!rain || !ctx) return; var r = rain; rain = null;
     r.g.gain.cancelScheduledValues(ctx.currentTime); r.g.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.25);
-    setTimeout(function(){ try { r.a.stop(); r.b.stop(); r.g.disconnect(); } catch(e){} }, 1400);
+    setTimeout(function(){ try { r.a.stop(); if (r.b) r.b.stop(); r.g.disconnect(); } catch(e){} }, 1400);
   }
-  return {paper:paper, crackle:crackle, thump:thump, thunder:thunder, rainOn:rainOn, rainOff:rainOff, siteLevel:siteLevel, ensure:ensure};
+  function rainState(){ return {on:!!rain, sample:!!(rain && rain.buf), loaded:!!rainBuf, load:rainLoad, gain:rain ? +rain.g.gain.value.toFixed(3) : 0, dur:rainBuf ? +rainBuf.duration.toFixed(1) : 0}; }
+  return {paper:paper, crackle:crackle, thump:thump, thunder:thunder, rainOn:rainOn, rainOff:rainOff, rainState:rainState, siteLevel:siteLevel, ensure:ensure};
 })();
 
 // soft parchment rustle when a tag card ("bilgi kâğıdı") opens: once per open, quiet, follows the ambience switch/volume
@@ -412,9 +435,64 @@ var Sfx = (function(){
   }).observe(document.body, {attributes:true, attributeFilter:['class']});
 })();
 
+
+// ------------------------------------------------------------------ t220: per-book music (Phoenix's own songs already in the repo, crossfaded)
+// g = loudness trim (tracks differ by up to 10 LU); the base level sits under the rain and thunder
+var BOOK_MUSIC = {
+  ansiklopedi:{n:'Kadim Çağ',            src:'assets/music/event/kadim-cag.mp3',          g:1.0},
+  aldric:     {n:'Main Theme',            src:'assets/music/08.mp3',                       g:0.9},
+  gideon:     {n:'Balahnur’un Düşüşü',    src:'assets/music/event/balahnurun-dususu.mp3',  g:0.92},
+  ayrton:     {n:'Güney Seferi',          src:'assets/music/event/guney-seferi.mp3',       g:1.4},
+  julius:     {n:'Bard’s Banquet',        src:'assets/music/03.mp3',                       g:1.0},
+  serylda:    {n:'Serylda’nın Sesi',      src:'assets/music/event/seryldanin-sesi.mp3',    g:1.6},
+  river:      {n:'The Tree When We Sat Once', src:'assets/music/07.mp3',                   g:1.0},
+  levi:       {n:'Girift Âlem',           src:'assets/music/event/girift-alem.mp3',        g:1.8},
+  tom:        {n:'Mital Alari',           src:'assets/music/event/mital-alari.mp3',        g:1.0},
+  daria:      {n:'People of the Land',    src:'assets/music/06.mp3',                       g:0.55}
+};
+var Mus = (function(){
+  var list = [], curId = null, tmr = 0, BASE = 0.09, FADE = 2.4;
+  function pref(){ var p = store('ulv-lib-mus') || {}; return {on:p.on !== false, vol:p.vol == null ? 55 : +p.vol}; }
+  function setPref(o){ var p = pref(); for (var k in o) p[k] = o[k]; store('ulv-lib-mus', p); }
+  function target(e){ if (!L || !isOpen() || !e.want) return 0; var p = pref(); if (!p.on || !sndOn()) return 0;
+    var lv = Math.max(0.5, Math.min(2, level() / 0.24));   // follows the site's ambience volume (default 24%)
+    return Math.min(1, BASE * (p.vol / 55) * e.g * lv); }
+  function tick(){
+    var st = 0.0042, busy = false;
+    list.forEach(function(e){
+      var t = target(e), d = t - e.v;
+      if (Math.abs(d) > 0.0008){ e.v += Math.max(-st, Math.min(st, d)); busy = true; } else e.v = t;
+      try { e.el.volume = Math.max(0, Math.min(1, e.v)); } catch(x){}
+      if (!e.want && e.v <= 0.0009){ try { e.el.pause(); e.el.removeAttribute('src'); e.el.load(); } catch(x){} e.dead = true; }
+      else if (e.want && t === 0 && e.v <= 0.0009){ if (!e.el.paused) try { e.el.pause(); } catch(x){} }
+      else if (e.want && t > 0 && e.el.paused && !e.dead){ var pr = e.el.play(); if (pr && pr.catch) pr.catch(function(){}); }
+    });
+    list = list.filter(function(e){ return !e.dead; });
+    if (!busy && !list.some(function(e){ return !e.want; })){ clearInterval(tmr); tmr = 0; }
+  }
+  function kick(){ if (!tmr) tmr = setInterval(tick, 50); }
+  function play(id){
+    var m = BOOK_MUSIC[id]; if (!m){ stop(); return; }
+    if (curId === id){ kick(); return; }
+    curId = id;
+    list.forEach(function(e){ e.want = false; });
+    var el = new Audio(); el.loop = true; el.preload = 'auto'; el.volume = 0; el.src = m.src;
+    var e = {el:el, v:0, g:m.g, want:true, id:id}; list.push(e);
+    var pr = el.play(); if (pr && pr.catch) pr.catch(function(){});
+    kick();
+  }
+  function stop(){ curId = null; list.forEach(function(e){ e.want = false; }); kick(); }
+  function nowName(){ var m = curId && BOOK_MUSIC[curId]; return m ? m.n : ''; }
+  function dbg(){ return list.map(function(e){ return {id:e.id, want:e.want, v:+e.v.toFixed(4), paused:e.el.paused, t:+e.el.currentTime.toFixed(1), rs:e.el.readyState, err:e.el.error ? e.el.error.code : 0}; }); }
+  return {dbg:dbg, play:play, stop:stop, kick:kick, pref:pref, setPref:setPref, name:nowName, id:function(){ return curId; }};
+})();
+
 // ------------------------------------------------------------------ the library overlay
 var ICON_LIB = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3.5 5.5c2.6-1 5.6-1 8.5 1 2.9-2 5.9-2 8.5-1V19c-2.6-1-5.6-1-8.5 1-2.9-2-5.9-2-8.5-1z"/><path d="M12 6.5V20"/><path d="M6 9.2c1.4-.3 2.9-.2 4 .4M6 12.2c1.4-.3 2.9-.2 4 .4M14 9.6c1.1-.6 2.6-.7 4-.4" stroke-linecap="round" stroke-opacity=".75"/></g></svg>';
 var ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+var ICON_MUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V6.2l9-2v11.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/><ellipse cx="6.8" cy="17.6" rx="2.6" ry="2.1" fill="currentColor"/><ellipse cx="15.8" cy="15.6" rx="2.6" ry="2.1" fill="currentColor"/><path class="x" d="M3 21L21 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+var ICON_ORB = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l7.4 3.9v7.4L12 18.4l-7.4-3.9V7.1z"/><path d="M12 11l7.4-3.9M12 11L4.6 7.1M12 11v7.4"/><path d="M3 19.6c2.4 1.6 5.6 2.4 9 2.4s6.6-.8 9-2.4" stroke-opacity=".7"/></g></svg>';
+var ICON_RST = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 4.5v4.2h4.2"/><rect x="9" y="9.2" width="6" height="5.6" rx=".8"/></g></svg>';
 var ICON_SND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="w" d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="1.8"/><path class="x" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2"/></svg>';
 
 var libBtn = document.createElement('button');
@@ -440,26 +518,34 @@ function build(){
   el.innerHTML =
     '<div class="lib-bg"></div><canvas class="lib-rain" aria-hidden="true"></canvas><div class="lib-glow" aria-hidden="true"></div><div class="lib-flash" aria-hidden="true"></div><div class="lib-vig" aria-hidden="true"></div><canvas class="lib-dust" aria-hidden="true"></canvas>' +
     '<header class="lib-top"><div class="lib-tt"><span>Ulunavir Arşivi</span><b>Kütüphane</b></div><p class="lib-hint">Bir kitap seç — kapağına dokun, sayfaları çevir.</p>' +
+    '<button type="button" class="lib-ib lib-orb rd-only" aria-pressed="false" title="Döndür: açıkken kitabı sürükleyerek her açıdan çevir (boş alanı sürüklemek ya da sağ tuş da çalışır)">' + ICON_ORB + '</button>' +
+    '<button type="button" class="lib-ib lib-rst rd-only" title="Okuma açısına dön">' + ICON_RST + '</button>' +
+    '<span class="lib-mw"><button type="button" class="lib-ib lib-mus" aria-pressed="true" title="Kitap müziği">' + ICON_MUS + '</button>' +
+    '<input type="range" class="lib-vol" min="0" max="100" step="1" aria-label="Müzik sesi" title="Müzik sesi"></span>' +
     '<button type="button" class="lib-ib lib-snd" aria-pressed="true" title="Kütüphane sesleri (yağmur, sayfa)">' + ICON_SND + '</button>' +
     '<button type="button" class="lib-ib lib-x" aria-label="Kütüphaneyi kapat (Esc)" title="Kapat (Esc)">' + ICON_X + '</button></header>' +
     '<div class="lib-shelf" role="list"></div>' +
-    '<div class="rd" aria-live="polite"><div class="rd-stage"><div class="bk"><div class="bk-case bk-case-l"></div><div class="bk-case bk-case-r"></div><i class="bk-stack bk-stack-l"></i><i class="bk-stack bk-stack-r"></i>' +
-    '<div class="bk-half bk-L"></div><div class="bk-half bk-R"></div><div class="bk-leaf"></div><i class="bk-light"></i></div>' +
+    '<div class="rd" aria-live="polite"><div class="rd-stage"><div class="bk-orb"><div class="bk"><div class="bk-pgs">' +
+    '<i class="bk-sh"></i><div class="bk-spine"></div>' +
+    '<div class="bd bd-l"><i class="bd-in"></i><div class="bd-out"></div><i class="bd-t"></i><i class="bd-bt"></i><i class="bd-e"></i></div>' +
+    '<div class="bd bd-r"><i class="bd-in"></i><div class="bd-out"></div><i class="bd-t"></i><i class="bd-bt"></i><i class="bd-e"></i></div>' +
+    '<div class="bl bl-l"><i class="bl-t"></i><i class="bl-b"></i><i class="bl-f"></i></div><div class="bl bl-r"><i class="bl-t"></i><i class="bl-b"></i><i class="bl-f"></i></div>' +
+    '<div class="bk-half bk-L"></div><div class="bk-half bk-R"></div><div class="bk-leaf"></div></div></div></div>' +
     '<div class="bk-meas fc pg pg-r" aria-hidden="true"><div class="pg-hd">.</div><div class="pg-body"></div><div class="pg-no">0</div></div></div>' +
-    '<div class="lib-flash2" aria-hidden="true"></div><nav class="rd-nav"><button type="button" class="rd-b rd-shelf" title="Kitaplığa dön">❮ Kitaplık</button><button type="button" class="rd-b rd-toc" title="İçindekiler">İçindekiler</button>' +
+    '<div class="rd-tip" aria-hidden="true"></div><div class="lib-flash2" aria-hidden="true"></div><nav class="rd-nav"><button type="button" class="rd-b rd-shelf" title="Kitaplığa dön">❮ Kitaplık</button><button type="button" class="rd-b rd-toc" title="İçindekiler">İçindekiler</button>' +
     '<button type="button" class="rd-b rd-res" hidden></button>' +
     '<span class="rd-sp"></span><button type="button" class="rd-ar rd-prev" aria-label="Önceki sayfa (←)">‹</button>' +
     '<input type="range" class="rd-rng" min="0" max="1" value="0" aria-label="Sayfa"><span class="rd-pg"></span>' +
     '<button type="button" class="rd-ar rd-next" aria-label="Sonraki sayfa (→)">›</button></nav></div>';
   document.body.appendChild(el);
   L = {el:el, shelf:el.querySelector('.lib-shelf'), bg:el.querySelector('.lib-bg'), rain:el.querySelector('.lib-rain'), glow:el.querySelector('.lib-glow'), flash:el.querySelector('.lib-flash'),
-       bk:el.querySelector('.bk'), Lh:el.querySelector('.bk-L'), Rh:el.querySelector('.bk-R'), leaf:el.querySelector('.bk-leaf'),
+       bk:el.querySelector('.bk'), orb:el.querySelector('.bk-orb'), pgs:el.querySelector('.bk-pgs'), Lh:el.querySelector('.bk-L'), Rh:el.querySelector('.bk-R'), leaf:el.querySelector('.bk-leaf'),
        meas:el.querySelector('.bk-meas'), stage:el.querySelector('.rd-stage'), nav:el.querySelector('.rd-nav'), rng:el.querySelector('.rd-rng'), pg:el.querySelector('.rd-pg'), res:el.querySelector('.rd-res'),
-       snd:el.querySelector('.lib-snd'), dust:el.querySelector('.lib-dust'), flash2:el.querySelector('.lib-flash2')};
+       snd:el.querySelector('.lib-snd'), mus:el.querySelector('.lib-mus'), vol:el.querySelector('.lib-vol'), obt:el.querySelector('.lib-orb'), rst:el.querySelector('.lib-rst'), hint:el.querySelector('.lib-hint'), hint0:el.querySelector('.lib-hint').textContent, tip:el.querySelector('.rd-tip'), dust:el.querySelector('.lib-dust'), flash2:el.querySelector('.lib-flash2')};
   // shelf
   L.shelf.innerHTML = BOOKS.map(function(b){
     return '<button type="button" class="lb-book' + (b.enc ? ' lb-enc' : '') + '" data-b="' + b.id + '" role="listitem" aria-label="' + esc(b.title) + ' kitabını aç">' +
-      '<span class="lb-3d"><span class="lb-cv"></span><i class="lb-pages"></i></span><span class="lb-cap"><b>' + esc(b.enc ? 'Horaghfus Ansiklopedisi' : b.title) + '</b><em>' + (b.enc ? Object.keys(INFO).length + ' madde' : bookEvents(b) + ' kayıt') + '</em></span></button>';
+      '<i class="lb-sh"></i><span class="lb-3d"><span class="lb-cv"></span><i class="lb-pages"></i><i class="lb-bkc"></i><i class="lb-sp"></i></span><span class="lb-cap"><b>' + esc(b.enc ? 'Horaghfus Ansiklopedisi' : b.title) + '</b><em>' + (b.enc ? Object.keys(INFO).length + ' madde' : bookEvents(b) + ' kayıt') + '</em></span></button>';
   }).join('');
   sizeShelf();
   wire();
@@ -483,7 +569,7 @@ function geo(){
 }
 var fx = {on:false, raf:0, drops:[], flashT:0, t0:0};
 function sceneLayout(){
-  var g = geo(), a = g.pt(0.447, 0.03), b = g.pt(0.81, 0.585), c = g.pt(0.186, 0.40);
+  var g = geo(), a = g.pt(0.447, 0.03), b = g.pt(0.81, 0.585), c = g.pt(0.205, 0.385);
   var cv = L.rain, w = Math.max(10, b[0] - a[0]), h = Math.max(10, b[1] - a[1]), dpr = Math.min(1.5, window.devicePixelRatio || 1);
   cv.style.left = a[0] + 'px'; cv.style.top = a[1] + 'px'; cv.style.width = w + 'px'; cv.style.height = h + 'px';
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); fx.dpr = dpr;
@@ -552,8 +638,11 @@ function sndOn(){ var p = sndPref(); if (p === false) return false; return level
 function level(){ var l = Sfx.siteLevel(); if (!l && sndPref() === true){ try { var a = U().Ambience.state().st; l = Math.max(0.12, (+a.vol || 0) / 100); } catch(e){ l = 0.25; } } return l; }
 function syncSnd(){
   var on = sndOn(); L.snd.setAttribute('aria-pressed', on ? 'true' : 'false'); L.snd.classList.toggle('off', !on);
-  if (isOpen() && on) Sfx.rainOn(level() * 0.55); else Sfx.rainOff();
+  if (isOpen() && on) Sfx.rainOn(rainGain()); else Sfx.rainOff();
+  var mp = Mus.pref(); L.mus.setAttribute('aria-pressed', mp.on ? 'true' : 'false'); L.mus.classList.toggle('off', !mp.on); L.vol.value = mp.vol;
+  Mus.kick();
 }
+function rainGain(){ return Math.min(0.7, Math.max(0.1, level() * 1.5)); }
 
 var opener = null, held = false;
 function isOpen(){ return !!(L && !L.el.hidden); }
@@ -565,8 +654,8 @@ function open(bookId){
   try { if (U().TagCard && U().TagCard.isOpen()) U().TagCard.close(); } catch(e){}
   try { if (window.__katip && window.__katip.close) window.__katip.close(); } catch(e){}
   if (!L.bg.style.backgroundImage){
-    var small = innerWidth <= 900 && innerHeight <= 900;
-    L.bg.style.backgroundImage = 'url(assets/library/' + (small ? 'desk-s' : 'desk') + '.webp)';
+    var big = Math.max(innerWidth, innerHeight) * (window.devicePixelRatio || 1), small = innerWidth <= 900 && innerHeight <= 900 && (window.devicePixelRatio || 1) < 2;
+    L.bg.style.backgroundImage = 'url(assets/library/' + (small ? 'desk2-s' : big > 1700 ? 'desk2' : 'desk2-m') + '.webp)';
   }
   L.el.hidden = false; L.el.classList.remove('reading');
   document.body.classList.add('lib-open'); libBtn.setAttribute('aria-expanded', 'true');
@@ -580,7 +669,7 @@ function close(quick){
   if (!isOpen()) return;
   closeBook(true);
   L.el.classList.remove('on'); document.body.classList.remove('lib-open'); libBtn.setAttribute('aria-expanded', 'false');
-  sceneStop(); Sfx.rainOff();
+  sceneStop(); Sfx.rainOff(); Mus.stop(); orbReset(false);
   setTimeout(function(){ if (!L.el.classList.contains('on')) L.el.hidden = true; }, quick || lite() ? 0 : 480);
   if (held){ held = false; setTimeout(function(){ if (!isOpen() && window.__ulvAudioHold && !(window.__ulvMap && window.__ulvMap.isOpen && window.__ulvMap.isOpen())) window.__ulvAudioHold(false); }, 350); }
   if (!quick && opener && opener.focus && opener !== document.body) opener.focus({preventScroll:true});
@@ -610,19 +699,42 @@ function renderStatic(){
   else { L.Lh.innerHTML = ''; L.Rh.innerHTML = face(k); }
   setShift(shiftOf(k)); caseState(k); navState(); preload();
 }
-function caseState(k){
-  var d = R.mode === 'd', km = kMax();
-  var openL = d ? (k >= 1 && k < km) : false, openR = d ? (k >= 1 && k < km) : (k >= 1 && k < km);
-  L.bk.classList.toggle('c-l', openL); L.bk.classList.toggle('c-r', openR);
-  var fr = d ? (km - k) / km : (km - k) / km;
-  L.bk.style.setProperty('--sr', (openR ? Math.max(1, fr * 12) : 0).toFixed(1) + 'px');
-  L.bk.style.setProperty('--sl', (openL ? Math.max(1, (1 - fr) * 12) : 0).toFixed(1) + 'px');
-  // visible page-block thickness under each open half (seen thanks to the slight tilt): grows/shrinks with progress
-  function edges(n, sx){ var a = []; for (var j = 1; j <= n; j++) a.push((sx * j * 0.25).toFixed(2) + 'px ' + j + 'px 0 ' + (j % 2 ? '#e8d9b6' : '#bba67d'));
-    a.push('0 ' + (n + 3) + 'px 10px rgba(0,0,0,.45)'); return a.join(','); }
-  var nr = openR ? Math.max(1, Math.round(fr * 7)) : 0, nl = openL ? Math.max(1, Math.round((1 - fr) * 7)) : 0;
-  L.Rh.style.boxShadow = nr ? edges(nr, 1) : ''; L.Lh.style.boxShadow = nl ? edges(nl, -1) : '';
+// t220: the book is a real 3D object. Pages live in a group that see-saws about the gutter with the page-block
+// thickness (the thick side rises); real page-block wedges (striped edges), two cover boards that swing flat when the
+// book opens, a rounded spine and the cover art on the outside of the boards (seen when you orbit round it).
+function bookT(){ return Math.max(14, Math.min(42, 10 + (R.pages ? R.pages.length : 20) * 0.3)) * Math.max(0.6, Math.min(1.15, R.pw / 480)); }
+function gst(kk){
+  var km = kMax();
+  if (R.mode === 's') return {fr:0.5, oR:1, oL:0, hR:1, hL:0};
+  return {fr:(km - kk) / km, oR:kk === 0 ? 0 : 1, oL:kk === km ? 0 : 1, hR:kk < km ? 1 : 0, hL:kk > 0 ? 1 : 0};
 }
+function geomUpdate(k, t, p){
+  if (!L || !R.b) return;
+  var A = gst(k), B = gst(t), fr = A.fr + (B.fr - A.fr) * p, oR = A.oR + (B.oR - A.oR) * p, oL = A.oL + (B.oL - A.oL) * p;
+  var hR = p < 0.5 ? A.hR : B.hR, hL = p < 0.5 ? A.hL : B.hL, T = bookT(), dR = fr * T, dL = T - dR;
+  var a = R.mode === 's' ? 0 : Math.atan((dR - T / 2) / R.pw) * 180 / Math.PI, st = L.pgs.style;
+  st.setProperty('--ta', a.toFixed(3)); st.setProperty('--dR', dR.toFixed(2)); st.setProperty('--dL', dL.toFixed(2));
+  st.setProperty('--gR', (T * (1 - oR / 2)).toFixed(2)); st.setProperty('--gL', (T * (1 - oL / 2)).toFixed(2));
+  st.setProperty('--oR', oR.toFixed(3)); st.setProperty('--oL', oL.toFixed(3)); st.setProperty('--so', Math.max(0, 1 - Math.max(hR ? oR : 0, hL ? oL : 0)).toFixed(3));
+  var c = L.pgs.classList; c.toggle('no-r', !hR); c.toggle('no-l', !hL || R.mode === 's');
+  c.toggle('no-sp', (1 - Math.max(hR ? oR : 0, hL ? oL : 0)) < 0.03); c.toggle('cl-r', oR < 0.5 && !!hR); c.toggle('cl-l', oL < 0.5 && !!hL);
+}
+function book3d(){   // static parts that depend on the book + page size: cover art on the boards, the rounded spine
+  var b = R.b, pw = R.pw, T = bookT(), tb = Math.max(5, Math.round(pw * 0.014)), m = Math.max(9, Math.round(pw * 0.03)), fs = pw / 8.6;
+  var bk = L.bk.style; bk.setProperty('--T', T.toFixed(2)); bk.setProperty('--tb', tb); bk.setProperty('--m', m);
+  var pl = L.el.querySelector('.bd-l .bd-out'), pr = L.el.querySelector('.bd-r .bd-out');
+  pl.innerHTML = '<div class="bo-c" style="left:0;top:' + m + 'px;width:' + pw + 'px;height:' + R.ph + 'px"><div class="fc fc-cover">' + coverHTML(b, fs) + '</div></div>';
+  pr.innerHTML = '<div class="bo-c" style="left:' + m + 'px;top:' + m + 'px;width:' + pw + 'px;height:' + R.ph + 'px"><div class="fc fc-cover fc-backc">' + backHTML(b) + '</div></div>';
+  // rounded spine: a half-cylinder from N chained strips (outward normal does not matter: leather both sides)
+  var N = 9, d = T + tb, r = d / 2, dl = 180 / N, sl = 2 * r * Math.sin(dl * Math.PI / 360), h = '';
+  for (var i = 0; i < N; i++){
+    var sh = 0.1 + 0.5 * Math.abs(Math.sin((i + 0.5) / N * Math.PI - Math.PI / 2)) * 0 + 0.32 * (1 - Math.sin((i + 0.5) / N * Math.PI));
+    h += '<div class="sp" style="width:' + (sl + 0.6).toFixed(2) + 'px;' + (i ? 'left:' + sl.toFixed(2) + 'px;transform:rotateY(' + (-dl) + 'deg)' : 'left:0;transform:rotateY(' + (180 - dl / 2) + 'deg)') + ';--spd:' + (0.05 + sh * 0.6).toFixed(2) + '"><i class="spg"></i>';
+  }
+  for (var j = 0; j < N; j++) h += '</div>';
+  L.el.querySelector('.bk-spine').innerHTML = h;
+}
+function caseState(k){ geomUpdate(k, k, 0); }
 function curPageNums(){
   if (R.mode === 'd'){ var a = 2 * R.k - 2, b = 2 * R.k - 1; return [a, b]; }
   return [R.k - 1, R.k - 1];
@@ -651,7 +763,8 @@ function layout(){
   var fs = Math.max(13, Math.min(19, pw * 0.0345));
   L.bk.style.setProperty('--pw', pw + 'px'); L.bk.style.setProperty('--ph', ph + 'px'); L.bk.style.setProperty('--fs', fs.toFixed(2) + 'px');
   L.meas.style.setProperty('--pw', pw + 'px'); L.meas.style.setProperty('--ph', ph + 'px'); L.meas.style.setProperty('--fs', fs.toFixed(2) + 'px');
-  L.bk.classList.toggle('single', mode === 's');
+  L.bk.classList.toggle('single', mode === 's'); L.orb.classList.toggle('single', mode === 's');
+  L.orb.style.setProperty('--pw', pw + 'px'); L.orb.style.setProperty('--ph', ph + 'px');
   L.stage.style.top = top + 'px'; L.stage.style.bottom = bot + 'px';
   return changed;
 }
@@ -667,6 +780,7 @@ function paginateBook(){
   R.pages = second.pages; R.anchors = second.anchors; R.blocks = blocks;
   var c = R.pages.length; R.F = 4 + c + (c % 2);
   R.ms = Math.round(performance.now() - t0);
+  book3d();
 }
 function pageOfFace(i){ return i - 2; }
 function kForPage(p){ var i = p + 2; return R.mode === 'd' ? Math.ceil(i / 2) : i; }   // face index -> spread containing it
@@ -697,6 +811,8 @@ function openBook(id, fromEl){
   var res = store('ulv-lib-pos') || {}, rp = res[b.id];
   if (rp && rp.p > 2 && rp.p < R.pages.length){ L.res.hidden = false; L.res.textContent = 'Kaldığın sayfa: ' + (rp.p + 1); L.res.dataset.p = rp.p; } else L.res.hidden = true;
   if (sndOn()) Sfx.thump(level() * 0.8);
+  orbReset(false); Mus.play(b.id); L.hint.textContent = '♪  ' + Mus.name();
+  if (!store('ulv-lib-tip')){ store('ulv-lib-tip', 1); setTimeout(function(){ tip('Kitabı çevresine sürükleyerek döndürebilirsin  ·  sağ üstteki ⟲ okuma açısına döndürür'); }, 1700); }
   clearTimeout(bookOpenT);
   bookOpenT = setTimeout(function(){ bk.style.transition = 'none'; flipTo(1); }, fromEl && !lite() ? 820 : 120);
   setTimeout(function(){ L.el.querySelector('.rd-next').focus({preventScroll:true}); }, 50);
@@ -708,6 +824,7 @@ function closeBook(quick){
   savePos();
   L.el.classList.remove('reading');
   R.b = null; L.Lh.innerHTML = L.Rh.innerHTML = ''; L.leaf.style.display = 'none'; L.leaf.innerHTML = '';
+  Mus.stop(); L.hint.textContent = L.hint0; orbReset(false);
   if (!quick){ var f = L.shelf.querySelector('.lb-book'); if (f) f.focus({preventScroll:true}); }
 }
 function savePos(){
@@ -751,7 +868,6 @@ function startFlip(t){
   var segs = Array.prototype.slice.call(L.leaf.querySelectorAll('.sg'));
   R.flip = {t:t, fwd:fwd, p:0, s0:shiftOf(k), s1:shiftOf(t), raf:0, N:N,
     segs:segs.map(function(g){ return {g:g, f:g.children[0], b:g.children[1], vis:null}; })};
-  caseState(fwd ? k : t, true);
   setP(0);
   return R.flip;
 }
@@ -772,6 +888,7 @@ function setP(p){
     var back = phi < -90;
     if (sg.vis !== back){ sg.vis = back; sg.f.style.visibility = back ? 'hidden' : 'visible'; sg.b.style.visibility = back ? 'visible' : 'hidden'; }
   }
+  geomUpdate(R.k, f.t, p);
   L.bk.style.setProperty('--fsh', lift.toFixed(3));
   L.leaf.style.setProperty('--op', R.mode === 's' ? (f.fwd ? (p > 0.55 ? 1 - (p - 0.55) / 0.45 : 1) : (p < 0.45 ? p / 0.45 : 1)).toFixed(3) : '1');
   setShift(f.s0 + (f.s1 - f.s0) * ease(p));
@@ -810,10 +927,61 @@ function goAnchor(a){
 }
 function goPage(p){ flipTo(kForPage(Math.max(0, Math.min(R.pages.length - 1, p)))); }
 
+// ---- t220: orbit the book (drag the empty desk, right-drag, or the "Döndür" switch), gentle mouse parallax, reset button
+var O = {yaw:0, pit:0, ty:0, tp:0, px:0, py:0, mode:false, drag:null, raf:0, moved:false};
+function orbApply(){ L.orb.style.transform = 'rotateX(' + (O.pit + O.py).toFixed(2) + 'deg) rotateY(' + (O.yaw + O.px).toFixed(2) + 'deg)'; }
+function orbLoop(){
+  O.raf = 0; if (!isOpen()) return;
+  var dy = O.ty - O.yaw, dp = O.tp - O.pit;
+  if (O.drag){ O.yaw = O.ty; O.pit = O.tp; } else { O.yaw += dy * 0.16; O.pit += dp * 0.16; }
+  orbApply();
+  if (O.drag || Math.abs(dy) > 0.05 || Math.abs(dp) > 0.05) O.raf = requestAnimationFrame(orbLoop);
+}
+function orbKick(){ if (!O.raf) O.raf = requestAnimationFrame(orbLoop); }
+function orbReset(anim){
+  var wrap = function(a){ a = a % 360; return a > 180 ? a - 360 : a < -180 ? a + 360 : a; };
+  O.yaw = wrap(O.yaw); O.ty = 0; O.tp = 0; O.px = 0; O.py = 0;
+  if (anim && !RM) orbKick(); else { O.yaw = 0; O.pit = 0; if (L){ L.orb.style.transform = ''; } }
+  if (L && !anim && O.mode){ O.mode = false; L.obt.setAttribute('aria-pressed', 'false'); L.el.classList.remove('orbit-mode'); }
+}
+var tipT = 0;
+function tip(t){ if (!L) return; L.tip.textContent = t; L.tip.classList.add('on'); clearTimeout(tipT); tipT = setTimeout(function(){ L.tip.classList.remove('on'); }, 4200); }
+function wireOrbit(){
+  var st = L.stage;
+  st.addEventListener('contextmenu', function(ev){ if (R.b) ev.preventDefault(); });
+  st.addEventListener('pointerdown', function(ev){
+    if (!R.b) return;
+    var onPage = ev.target.closest && ev.target.closest('.bk-half,.bk-leaf');
+    var right = ev.button === 2;
+    if (ev.target.closest && ev.target.closest('button,a,input')) return;
+    if (!(right || O.mode || !onPage)) return;
+    if (ev.button > 2) return;
+    O.drag = {x:ev.clientX, y:ev.clientY, yaw:O.ty, pit:O.tp, id:ev.pointerId, moved:false};
+    try { st.setPointerCapture(ev.pointerId); } catch(e){}
+    ev.preventDefault(); orbKick();
+  });
+  st.addEventListener('pointermove', function(ev){
+    if (O.drag && ev.pointerId === O.drag.id){
+      var dx = ev.clientX - O.drag.x, dy = ev.clientY - O.drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) O.drag.moved = true;
+      O.ty = O.drag.yaw + dx * 0.32; O.tp = Math.max(-38, Math.min(78, O.drag.pit - dy * 0.26));
+      orbKick(); ev.preventDefault(); return;
+    }
+    if (ev.pointerType === 'mouse' && R.b && !lite() && !R.flip){
+      var r = st.getBoundingClientRect(); O.px = ((ev.clientX - r.left) / r.width - 0.5) * 5; O.py = -((ev.clientY - r.top) / r.height - 0.5) * 3.2; orbKick();
+    }
+  });
+  function up(ev){ if (O.drag && ev.pointerId === O.drag.id){ var m = O.drag.moved; O.drag = null; if (m){ O.suppress = Date.now(); } orbKick(); } }
+  st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+  st.addEventListener('dblclick', function(ev){ if (R.b && !ev.target.closest('.bk-half,.bk-leaf')) orbReset(true); });
+  // a drag that rotated the book must not also open a tag card
+  st.addEventListener('click', function(ev){ if (O.suppress && Date.now() - O.suppress < 250){ ev.stopPropagation(); ev.preventDefault(); } }, true);
+}
+
 // ---- drag to turn
 var drag = null;
 function onDown(ev){
-  if (!R.b || ev.button > 0) return;
+  if (!R.b || ev.button > 0 || O.mode) return;
   if (ev.target.closest('button,a,input,[data-tag],[data-card],[data-anchor],[data-era],[data-book]')) return;
   var half = ev.target.closest('.bk-L,.bk-R,.bk-leaf'); if (!half) return;
   if (R.flip) endFlip(true);
@@ -854,7 +1022,12 @@ function onUp(ev){
 function wire(){
   var el = L.el;
   el.querySelector('.lib-x').addEventListener('click', function(){ close(); });
-  L.snd.addEventListener('click', function(){ var on = !sndOn(); store('ulv-lib-snd', on); syncSnd(); if (on) Sfx.paper(level() * 0.7); });
+  L.mus.addEventListener('click', function(){ var on = !Mus.pref().on; Mus.setPref({on:on}); if (on && !sndOn()){ store('ulv-lib-snd', true); } syncSnd(); if (on && R.b) Mus.play(R.b.id); Mus.kick(); });
+  L.vol.addEventListener('input', function(){ Mus.setPref({vol:+L.vol.value, on:+L.vol.value > 0 ? true : Mus.pref().on}); L.mus.classList.toggle('off', !Mus.pref().on); Mus.kick(); });
+  L.obt.addEventListener('click', function(){ O.mode = !O.mode; L.obt.setAttribute('aria-pressed', O.mode ? 'true' : 'false'); L.el.classList.toggle('orbit-mode', O.mode); if (O.mode) tip('Kitabı sürükleyerek döndür — her açıdan bak'); });
+  L.rst.addEventListener('click', function(){ orbReset(true); });
+  wireOrbit();
+  L.snd.addEventListener('click', function(){ var on = !sndOn(); store('ulv-lib-snd', on); syncSnd(); if (on) Sfx.paper(level() * 0.7); if (R.b){ on ? Mus.play(R.b.id) : Mus.kick(); } });
   L.shelf.addEventListener('click', function(ev){ var b = ev.target.closest('.lb-book'); if (b) openBook(b.dataset.b, b.querySelector('.lb-3d')); });
   el.querySelector('.rd-shelf').addEventListener('click', function(){ closeBook(); });
   el.querySelector('.rd-toc').addEventListener('click', function(){ var p = null; for (var i = 0; i < R.pages.length; i++){ if (R.pages[i].sec === 'İçindekiler'){ p = i; break; } } if (p != null) goPage(p); });
@@ -962,6 +1135,6 @@ window.__ulvBooks = {
     });
   },
   _state:function(){ return {open:isOpen(), book:R.b && R.b.id, k:R.k, kMax:R.b ? kMax() : 0, pages:R.pages ? R.pages.length : 0, mode:R.mode, pw:R.pw, ph:R.ph, ms:R.ms, flipping:!!R.flip, stable:R.stable, low:R.pages ? R.pages.filter(function(p, i){ return p.fill < 0.6 && !(R.pages[i + 1] && R.pages[i + 1].brk); }).length : 0, brks:R.pages ? R.pages.filter(function(p){ return p.brk; }).length : 0, anchors:R.anchors ? Object.keys(R.anchors).length : 0}; },
-  _next:next, _prev:prev, _flipTo:flipTo, _setP:function(t, p){ if (!R.flip) startFlip(t); setP(p); }, _end:function(){ endFlip(true); }, _face:function(i){ return face(i); }, Cont:Cont, Sfx:Sfx
+  _dbg:function(){ return {music:Mus.dbg(), rain:Sfx.rainState(), name:Mus.name()}; }, _next:next, _prev:prev, _flipTo:flipTo, _setP:function(t, p){ if (!R.flip) startFlip(t); setP(p); }, _end:function(){ endFlip(true); }, _face:function(i){ return face(i); }, Cont:Cont, Sfx:Sfx
 };
 })();
