@@ -66,6 +66,7 @@ def split_long(text, maxc=MAXC):
 
 def md_chunks(path, label):
     raw = open(path, encoding='utf-8').read()
+    raw = '\n'.join(l for l in raw.split('\n') if not re.search(r'(?i)matthias|ayrı kampanya|pink lotus|zappgirl|mira clara|griffin', l))   # t200: no Inoraxium lines in the Horaghfus corpus
     title0, heads, sec, res = label, [], [], []
     def flush():
         body = clean_md('\n'.join(sec))
@@ -80,6 +81,54 @@ def md_chunks(path, label):
         else: sec.append(line)
     flush()
     return res
+
+# ---------------------------------------------------------------- t200: "Kumlardan bir sır" (daily riddle), token-free
+# Precomputed from the tag cards: three clues (names masked) per riddle; the browser picks one per day and checks
+# guesses locally (fuzzy match on name + aliases). Gemini is never called for riddles.
+_RGEN = {'katip', 'kâtip', 'doktor', 'prof', 'kral', 'kraliçe', 'the', 'of', 'adası', 'madeni', 'dağı', 'cadısı', 'bey', 'lord', 'sir',
+         'büyük', 'kara', 'kızıl', 'eski', 'yeni', 'ordu', 'ordusu', 'kilisesi', 'şirketi', 'loncası', 'ekibi', 'savaşı', 'çağı'}
+def _rtok(n):
+    n = re.sub(r'\([^)]*\)', ' ', n)
+    return [w for w in re.findall(r"[\wÀ-ɏ’'-]+", n) if len(w) >= 3 and w.lower().replace('’', "'") not in _RGEN]
+def _mask(text, names):
+    out = text
+    for n in sorted(names, key=len, reverse=True):
+        if len(n) < 3: continue
+        out = re.sub(r"(?i)(?<![\wÀ-ɏ])" + re.escape(n) + r"(?:[’'][\wÀ-ɏ]*|[\wÀ-ɏ]{0,4})?(?![\wÀ-ɏ])", '▒▒▒', out)
+    return re.sub(r'(▒▒▒[\s,]*){2,}', '▒▒▒ ', out)
+def _sent(b):
+    return [x.strip() for x in re.split(r'(?<=[.!?])\s+(?=[A-ZÇĞİÖŞÜÂ“"])', b) if len(x.strip()) >= 28]
+def fold_s(x): return re.sub(r'[^a-z0-9]+', ' ', x.lower().translate(str.maketrans('çğıöşüâîûİI', 'cgiosuaiuii'))).strip()
+def riddles(tags, places):
+    TN = {'c': 'kişi', 'p': 'yer', 'f': 'topluluk ya da nesne'}
+    out = []
+    for name, v in tags.items():
+        if v.get('t') not in TN or BAD.search(name): continue
+        al = [a for a in v.get('alias', []) if len(a) >= 3]
+        paren = re.findall(r'\(([^)]+)\)', name)
+        names = [name, re.sub(r'\s*\([^)]*\)', '', name).strip()] + al + paren + _rtok(name) + [t for a in al for t in _rtok(a)]
+        if v['t'] == 'f' and not v.get('ph'): continue
+        sents = [x for b in v.get('bio', []) for x in _sent(re.sub(r'\s*\((?:[^()]*teyid[^()]*|[^()]*\d{4}-\d\d-\d\d[^()]*)\)', '', b)) if not BAD.search(x) and not re.search(r'(?i)yazımı|tahmin ediliyor|belirsiz|⚠|kayıt yok|ayrıntılı bir kayıt|ayrıntılı rolü|karıştırılma|bilinmiyor|oyuncu|kampanyada|phoenix', x) and x.count('“') == x.count('”') and x.count('"') % 2 == 0 and not re.search(r'\b[IVX]+\.$', x)]
+        clues = []
+        for x in sents:
+            m = _mask(x, names)
+            if m.count('▒▒▒') > 3 or len(m) > 260: continue
+            if m not in clues: clues.append(m)
+        if len(clues) < 3: continue
+        sub = v.get('sub') and _mask(v['sub'], names)
+        last = clues[0]                                   # the first bio sentence is the most telling one -> last clue
+        rest = clues[1:]
+        c = [rest[-1] if len(rest) > 1 else rest[0]] + ([rest[0]] if len(rest) > 1 else []) + [last]
+        if sub and '▒▒▒' not in sub and len(c) < 4 and not any(fold_s(sub.split(' · ')[0]) in fold_s(x) for x in c): c.append('Kumlarda ona şöyle denir: “' + sub + '”.')
+        out.append({'a': name, 'al': sorted(set([re.sub(r'\s*\([^)]*\)', '', name).strip()] + al + paren)), 't': v['t'], 'k': TN[v['t']], 'c': c[:4], 's': slug(name)})
+    cnt = {}
+    for r in out:
+        for x in r['c']: cnt[x] = cnt.get(x, 0) + 1
+    out = [r for r in out if all(cnt[x] == 1 for x in r['c'])]       # clue shared by two tags = ambiguous riddle
+    import random
+    random.Random(20261206).shuffle(out)
+    json.dump({'v': 1, 'n': len(out), 'r': out}, open(f'{OUT}/riddles.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    return len(out)
 
 AVATAR = '/workspace/frp-timeline/katip/pirdeviz_avatar.png'
 def avatar():
@@ -200,6 +249,9 @@ def main():
     v = hashlib.sha1((index_txt + ''.join(shards)).encode()).hexdigest()[:10]
     kb = {'v': v, 'n': len(chunks), 'chunks': [{'i': c['i'], 'k': c['k'], 't': c['t'], 'x': c['x'], **({'e': c['e']} if c['e'] else {}), **({'r': c['r']} if c.get('r') else {})} for c in chunks]}   # r = card/tag link target (frontend 'İlgili kartlar')
     open(f'{OUT}/kb.json', 'w', encoding='utf-8').write(_fixn(json.dumps(kb, ensure_ascii=False, separators=(',', ':'))))
+    nr = riddles(tags, places)
+    import quiz_gen; quiz_gen.main()   # t211: quiz bank + daily Kehanet schedule
+    print(f'katip riddles: {nr}')
     tot = sum(len(c['x']) for c in chunks)
     print(f'katip kb: {len(chunks)} chunks ({sum(c["k"]=="ev" for c in chunks)} events, {sum(c["k"]=="tag" for c in chunks)} tags, '
           f'{sum(c["k"]=="kb" for c in chunks)} KB, {sum(c["k"]=="yer" for c in chunks)} map places; Inoraxium files skipped {skipped_inox}) {tot/1e6:.2f}M chars, index {len(index_txt)} chars, {len(shards)} shards, dropped(explicit) {dropped}, v={v}')

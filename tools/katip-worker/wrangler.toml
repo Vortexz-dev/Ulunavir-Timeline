@@ -6,6 +6,9 @@ workers_dev = true
 
 [vars]
 SITE = "https://vortexz-dev.github.io/Ulunavir-Timeline"
+DAILY_ON = "0"
+DAILY_FROM = "2026-12-11"
+DISCORD_CLIENT_ID = "1580704106241200363"
 
 [[kv_namespaces]]
 binding = "CACHE"
@@ -14,3 +17,7 @@ id = "3eab1605b65d4b8b8f6ad0b3dd2b8600"
 [[kv_namespaces]]
 binding = "PINS"
 id = "7ad8b69460144fcf9345c94a1499cd8a"
+
+# t213: daily riddle teaser to Discord at 20:00 TSİ (17:00 UTC). Posting stays off until DAILY_ON = "1".
+[triggers]
+crons = ["0 17 * * *"]

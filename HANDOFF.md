@@ -395,3 +395,24 @@ Quiz rebuild (box): `python3 /workspace/frp-timeline/site-build/quiz_gen.py` rew
 ---
 
 *Refreshed 11 December 2026 (Europe/Istanbul, UTC+3) after the later feature commits through `d34d7f0`. A future agent can continue from this file.*
+
+
+## 13. Pirdevis v2 (Dec 2026): Günlük Kehanet, Yarışma, Discord, ses tepkileri — nerede ne çalışır
+
+Hepsi Grok Bot / kutudan bağımsız çalışır:
+
+| Parça | Nerede çalışır | Not |
+|---|---|---|
+| Site (Sohbet / Günlük / Bilmece / Yarışma sekmeleri, 601 soru `assets/katip/quiz.json`, 69 bilmece, 50+10 ses tepkisi `assets/katip/vo/`) | GitHub Pages (`Vortexz-dev/Ulunavir-Timeline`) | Tamamen statik |
+| Worker `katip-pirdeviz` (`/chat`, `/tts`, `/pins`, `/kstat`, `/auth/discord/*`, `/daily/preview`, cron) | Cloudflare hesabı `Ulasoz.dev@gmail.com` (account `4f16990af471575ab66412e74286ff77`), ücretsiz plan | Kaynak: `tools/katip-worker/` (src + wrangler.toml). Dağıtım: `cd tools/katip-worker && npx wrangler deploy` (kendi Cloudflare girişin gerekir) |
+| Günlük bilmece Discord gönderisi | Aynı Worker, cron `0 17 * * *` UTC = 20:00 TSİ | `wrangler.toml` içinde `DAILY_ON = "1"` iken gönderir; `DAILY_FROM` tarihinden önce göndermez; KV `daily:posted:<gün>` çift gönderimi engeller |
+| Discord girişi (OAuth2 `identify`) | Aynı Worker; redirect `https://katip-pirdeviz.ulunavir.workers.dev/auth/discord/callback` | Discord Developer Portal'daki uygulama (Client ID `1580704106241200363`, `wrangler.toml` içinde) |
+| İstatistik / liderlik | Worker + KV (`CACHE`: `ks:*`, `ksu:*`; `PINS`: `du:*`, `lb`) | Anonim toplamlar; günlük 400 oyuncu sınırı (KV ücretsiz yazma limiti için) |
+
+**Cloudflare secret'ları** (değerler repoda YOK; `npx wrangler secret list` yalnızca adları gösterir): `GEMINI_API_KEY`, `DISCORD_WEBHOOK`, `DISCORD_CLIENT_SECRET`. Yeniden kurmak için `npx wrangler secret put <AD>`.
+
+**Gün sınırı:** bilmece günü 20:00 TSİ'de değişir (`dayKey = UTC(now + 7s)`), hem `assets/katip.js` hem `src/daily.js` aynı kuralı kullanır. Günün sırası `assets/katip/kehanet.json` (start + seq).
+
+**Yeniden üretim (kutu gerekir):** `tools/site-build/quiz_gen.py` (quiz.json + kehanet.json) `katip_kb.py` içinden çağrılır; ses tepkileri bir kez Gemini TTS ile üretilip statik mp3 olarak repoya konuldu (`assets/katip/vo/`, çalışma zamanında kota harcamaz).
+
+**Dikkat:** Gemini anahtarı Worker'da kalır; kota/anahtar biterse sohbet ve `/tts` kapanır ama site, bilmece, yarışma, ses tepkileri ve istatistikler çalışmaya devam eder (tarayıcı sesi yedeği devrede).
