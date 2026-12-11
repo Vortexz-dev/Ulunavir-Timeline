@@ -565,7 +565,7 @@ var Daily = (function(){
       h += lbHTML(j.lb); sb.innerHTML = h; scroll();
     }).catch(function(){ sb.innerHTML = '<p class="kq-muted">Genel istatistikler şu an okunamadı.</p>'; });
   }
-  function react(win, res){ VO.play(win ? 'ok' : 'bad', win && res === 1 ? 'kehanet1' : null); }
+  function react(win, res){ VO.play(win ? 'ok' : 'bad', !win ? 'kehanetx' : res === 1 ? 'kehanet1' : 'kehanetok'); }
   return {result: result, react: react, share: share};
 })();
 var Quiz = (function(){
@@ -616,14 +616,14 @@ var Quiz = (function(){
     var last = ses.i + 1 >= ses.list.length;
     var f = hbubble('<div class="kq-fb ' + (ok ? 'ok' : 'bad') + '">' + md(head + '\n' + (q.ex || '')) + (links.length ? '<div class="kq-links">' + md(links.join(' ')) + '</div>' : '') +
       '<div class="kq-row"><button type="button" class="kq-btn kq-pri" data-act="' + (last ? 'end' : 'next') + '">' + (last ? 'Sonucu gör' : 'Sonraki soru ›') + '</button></div></div>', 'kq-wide');
-    VO.play(ok ? 'ok' : 'bad', ok && ses.run === 5 ? 'seri5' : ok && ses.run === 3 ? 'seri3' : null);
+    VO.play(ok ? 'ok' : 'bad', ok && ses.run === 7 ? 'seri7' : ok && ses.run === 5 ? 'seri5' : ok && ses.run === 3 ? 'seri3' : null);
   }
   function end(){
     var n = ses.list.length, sc = ses.sc, msg = sc === n ? 'Kusursuz. Kumlar sana boyun eğdi.' : sc >= n * 0.7 ? 'Ölümlü bir zihin için şaşırtıcı derecede iyi.' : sc >= n * 0.4 ? 'Fena değil; ama çöl daha derin, evlat.' : 'Kumlar seni bu kez yuttu. Defterlerimi yeniden oku.';
     var best = {}; try { best = JSON.parse(ls('ulv-katip-qbest') || '{}'); } catch(e){} var nb = sc > (best[ses.cat] || 0); if (nb){ best[ses.cat] = sc; ls('ulv-katip-qbest', JSON.stringify(best)); }
     hbubble('<div class="kq-card"><div class="kq-ttl">Sınav bitti · ' + esc(ses.lbl || '') + '</div><div class="kq-score">' + sc + ' / ' + n + '</div><p>' + esc(msg) + (nb ? ' <b>Yeni rekor.</b>' : '') + '</p>' +
       '<div class="kq-row"><button type="button" class="kq-btn kq-pri" data-act="again">Yeniden</button><button type="button" class="kq-btn" data-act="menu">Başka konu</button></div></div>', 'kq-wide');
-    VO.play('sp', sc === n ? 'kusursuz' : 'bitti');
+    VO.play('sp', sc === n ? 'kusursuz' : sc >= n * 0.7 ? 'iyi' : 'bitti');
   }
   log.addEventListener('click', function(ev){
     var a = ev.target.closest && ev.target.closest('[data-act]'); if (!a || !log.contains(a)) return;
@@ -665,6 +665,7 @@ function setOpen(o){
     if (!rendered){ render(); rendered = true; }
     panel.hidden = false; void panel.offsetWidth; panel.classList.add('on');
     loadKB().catch(function(){});
+    try { if (!sessionStorage.getItem('ulv-katip-hi')){ sessionStorage.setItem('ulv-katip-hi', '1'); VO.play('sp', 'hosgeldin'); } } catch(e){}
     setTimeout(function(){ scroll(); if (matchMedia('(pointer:fine)').matches) inp.focus(); }, 60);
   } else {
     Voice.stop();
