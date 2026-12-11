@@ -150,15 +150,20 @@ panel.setAttribute('role','dialog'); panel.setAttribute('aria-label','Kâtip Pir
 panel.innerHTML =
   '<header class="kp-head"><img class="kp-hav" src="' + AV + '" alt="" width="34" height="34">' +
   '<div class="kp-ht"><b>Kâtip Pirdevis</b><span>Güney çölünün ölümsüz kâtibi</span></div>' +
-  '<button type="button" class="kp-riddle" title="Kumlardan bir sır — günün bilmecesi" aria-label="Günün bilmecesi"><svg viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M10 18.5h4l-2-2z" fill="currentColor"/></svg></button>' +
-  '<button type="button" class="kp-voice" title="Pirdevis’in sesi (kapalı)" aria-label="Sesli okuma" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path class="kp-v-on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="kp-v-off" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>' +
+  '<button type="button" class="kp-voice" title="Sohbet cevaplarını sesli oku (kapalı)" aria-label="Sohbet cevaplarını sesli oku" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path class="kp-v-on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="kp-v-off" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>' +
+  '<button type="button" class="kp-snd" title="Ses tepkileri" aria-label="Pirdevis ses tepkileri" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path class="kp-v-on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="kp-v-off" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>' +
   '<button type="button" class="kp-max" title="Büyüt" aria-label="Pencereyi büyüt" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="kp-mx-o" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path class="kp-mx-c" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button>' +
-  '<button type="button" class="kp-new" title="Yeni sayfa (sohbeti temizle)" aria-label="Yeni sayfa"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z M14 3v5h5 M12 11v6 M9 14h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></button>' +
-  '<button type="button" class="kp-min" title="Küçült" aria-label="Küçült"><svg viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header>' +
-  '<nav class="kp-tabs" aria-label="Kâtip kipleri"><button type="button" data-mode="chat" class="on">Sohbet</button><button type="button" data-mode="daily">Günlük</button><button type="button" data-mode="riddle">Bilmece</button><button type="button" data-mode="quiz">Yarışma</button></nav>' +
-  '<div class="kp-log" aria-live="polite"></div>' +
+  '<button type="button" class="kp-new" title="Sohbeti temizle" aria-label="Sohbeti temizle"><svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+  '<button type="button" class="kp-min" title="Kapat" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></header>' +
+  '<nav class="kp-tabs" role="tablist" aria-label="Kâtip bölümleri"><button type="button" role="tab" data-mode="chat">Sohbet</button><button type="button" role="tab" data-mode="daily">Günlük</button><button type="button" role="tab" data-mode="riddle">Bilmece</button><button type="button" role="tab" data-mode="quiz">Yarışma</button></nav>' +
+  '<div class="kp-views">' +
+  '<div class="kp-view kp-v-chat" role="tabpanel"><div class="kp-log" aria-live="polite"></div>' +
   '<form class="kp-form" autocomplete="off"><textarea class="kp-in" rows="1" maxlength="' + MAXQ + '" placeholder="Sorunu kumlara yaz…" aria-label="Sorunuz"></textarea>' +
-  '<button type="submit" class="kp-send" title="Gönder (Enter)" aria-label="Gönder"><svg viewBox="0 0 24 24"><path d="M20 3C12 4 7 9 5 17l-1 4 4-1c1-3 2-5 4-7l-3 1c2-4 5-7 11-11z" fill="currentColor"/></svg></button></form>';
+  '<button type="submit" class="kp-send" title="Gönder (Enter)" aria-label="Gönder"><svg viewBox="0 0 24 24"><path d="M20 3C12 4 7 9 5 17l-1 4 4-1c1-3 2-5 4-7l-3 1c2-4 5-7 11-11z" fill="currentColor"/></svg></button></form></div>' +
+  '<div class="kp-view kp-v-daily" role="tabpanel" hidden><div class="kp-scroll"></div></div>' +
+  '<div class="kp-view kp-v-riddle" role="tabpanel" hidden><div class="kp-scroll"></div></div>' +
+  '<div class="kp-view kp-v-quiz" role="tabpanel" hidden><div class="kp-scroll"></div></div>' +
+  '<div class="kp-toast" role="status"></div></div>';
 document.body.appendChild(panel); document.body.appendChild(btn);
 var log = panel.querySelector('.kp-log'), inp = panel.querySelector('.kp-in'), form = panel.querySelector('.kp-form'), sendB = panel.querySelector('.kp-send');
 var busy = false, lastIds = [];
@@ -197,7 +202,7 @@ function scroll(){ log.scrollTop = log.scrollHeight; }
 function render(){
   log.innerHTML = '';
   bubble('m', GREET, false);
-  st.msgs.forEach(function(m){ bubble(m.r, m.t, false, m.rel); });
+  st.msgs.forEach(function(m){ if (!m.x) bubble(m.r, m.t, false, m.rel); });
 }
 function typing(){
   var row = document.createElement('div'); row.className = 'kp-msg kp-m kp-typing';
@@ -423,16 +428,46 @@ var Voice = (function(){
   return {say: say, speak: speak, stop: stop, attach: attach, clip: clip, on: function(){ return on; }, _plain: plain};
 })();
 
-// ---------------------------------------------------------------- t200: "Kumlardan bir sır" — daily riddle, judged locally (no Gemini call)
-var Riddle = (function(){
-  var R = null, RP = null, cur = null, rb = panel.querySelector('.kp-riddle');
+// ---------------------------------------------------------------- t216: real tab views — Sohbet / Günlük (Günün Kehaneti) / Bilmece (serbest) / Yarışma (bilgi yarışması)
+var KSTAT = API.replace(/\/chat$/, '/kstat'), SITE_URL = 'https://vortexz-dev.github.io/Ulunavir-Timeline/';
+function ls(k, v){ try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ return null; } }
+var VIEWS = {chat: panel.querySelector('.kp-v-chat'), daily: panel.querySelector('.kp-v-daily'), riddle: panel.querySelector('.kp-v-riddle'), quiz: panel.querySelector('.kp-v-quiz')};
+function toast(msg){ var t = panel.querySelector('.kp-toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function(){ t.classList.remove('on'); }, 3400); }
+function copyText(t, b){ (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function(){ var o = b.textContent; b.textContent = 'Kopyalandı ✓'; setTimeout(function(){ b.textContent = o; }, 1800); }, function(){ window.prompt('Kopyala:', t); }); }
+function pick(a){ return a[Math.floor(Math.random() * a.length)]; }
+function shuf(a){ a = a.slice(); for (var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function ddmm(d){ return d.slice(8, 10) + '.' + d.slice(5, 7); }
+function kartOf(name){ var D = window.TIMELINE; if (!D) return null; var f = fold(name), best = null;
+  D.events.forEach(function(e){ var l = (e.chars || []).concat(e.places || [], e.factions || []); if (l.some(function(n){ return fold(n) === f; }) && (!best || (e.major && !best.major))) best = e; }); return best ? best.o : null; }
+function srcLinks(o){ var l = []; if (o.k != null) l.push('[[kart:' + o.k + '|Kartı aç]]'); if (o.y) l.push('[[yer:' + o.y + '|Haritada göster]]'); if (o.t) l.push('[[tag:' + o.t + '|' + o.t + ']]'); return l.length ? '<div class="kq-links">' + md(l.join(' ')) + '</div>' : ''; }
+
+var VO = (function(){
+  var M = null, MP = null;
+  function load(){ if (!MP) MP = fetch('assets/katip/vo/vo.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ M = d; return d; }).catch(function(){ return null; }); return MP; }
+  function on(){ if (ls('ulv-katip-qsnd') === '0') return false; try { var m = JSON.parse(ls('ulv-music') || 'null'); if (m && m.muted) return false; } catch(e){} return true; }
+  function bag(pool, n){ var b = {}; try { b = JSON.parse(ls('ulv-katip-vobag') || '{}') || {}; } catch(e){}
+    var a = (b[pool] || []).filter(function(i){ return i < n; }); if (!a.length) a = shuf(Array.apply(null, Array(n)).map(function(_, i){ return i; }));
+    var x = a.shift(); b[pool] = a; ls('ulv-katip-vobag', JSON.stringify(b)); return x; }
+  function play(pool, special){
+    if (!on()) return; load().then(function(m){ if (!m) return; var f;
+      if (special && m.sp && m.sp[special]) f = m.sp[special];
+      else { var L = m[pool] || []; if (!L.length) return; f = L[bag(pool, L.length)]; }
+      Voice.clip('assets/katip/vo/' + f); }); }
+  return {play: play, on: on, toggle: function(){ ls('ulv-katip-qsnd', on() ? '0' : '1'); syncSnd(); return on(); }, load: load};
+})();
+var sndB = panel.querySelector('.kp-snd');
+function syncSnd(){ var o = VO.on(); sndB.classList.toggle('on', o); sndB.setAttribute('aria-pressed', o ? 'true' : 'false'); sndB.title = o ? 'Ses tepkileri açık (kapatmak için tıkla)' : 'Ses tepkileri kapalı (açmak için tıkla)';
+  var h = VIEWS.quiz.querySelector('[data-a=snd]'); if (h) h.textContent = o ? '🔊 Pirdevis’in tepkileri açık' : '🔇 Pirdevis’in tepkileri kapalı'; }
+sndB.addEventListener('click', function(){ VO.toggle(); if (!VO.on()) Voice.stop(); });
+
+// ---- riddle engine shared by Günlük and Bilmece (judged locally; no Gemini call)
+var RD = (function(){
+  var R = null, RP = null, KS = null;
   var GEN = {}; 'katip kâtip doktor prof kral kralice the of adasi madeni dagi cadisi bey bay lord sir buyuk kara kizil eski yeni ordu ordusu kilisesi sirketi loncasi ekibi savasi cagi budun elfleri iscileri imparatorlugu antik guney prens prenses kuzey bati dogu'.split(' ').forEach(function(w){ GEN[fold(w)] = 1; });
-  var KS = null;
   function load(){ if (!RP) RP = Promise.all([fetch('assets/katip/riddles.json', {cache:'no-cache'}).then(function(r){ if (!r.ok) throw 0; return r.json(); }), fetch('assets/katip/kehanet.json', {cache:'no-cache'}).then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })]).then(function(a){ R = a[0].r || []; KS = a[1]; return R; }); return RP; }
-  function today(){ return dayKey(); }
+  function dayIdx(ds){ return Math.floor(Date.parse(ds + 'T12:00:00Z') / 864e5); }
   function dailyIdx(d){ if (KS && KS.seq && KS.seq.length){ var n = Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(KS.start + 'T00:00:00Z')) / 864e5), sl = KS.seq[((n % KS.seq.length) + KS.seq.length) % KS.seq.length];
       for (var i = 0; i < R.length; i++) if (R[i].s === sl) return i; } return ((dayIdx(d) % R.length) + R.length) % R.length; }
-  function dayIdx(ds){ return Math.floor(Date.parse(ds + 'T12:00:00Z') / 864e5); }
   function norm(x){ return fold(x).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim(); }
   function lev(a, b){ if (Math.abs(a.length - b.length) > 2) return 9; var p = [], i, j; for (j = 0; j <= b.length; j++) p[j] = j;
     for (i = 1; i <= a.length; i++){ var q = [i]; for (j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[b.length]; }
@@ -445,143 +480,161 @@ var Riddle = (function(){
       return c.split(' ').some(function(w){ return w.length >= 4 && !GEN[w] && gt.some(function(x){ return near(x, w); }); });
     });
   }
-  function mk(t, quiet){ var m = {r:'m', t:t, x:1}; st.msgs.push(m); save(); bubble('m', t, true); if (!quiet) Voice.say(t); }
-  function mku(t){ st.msgs.push({r:'u', t:t, x:1}); save(); bubble('u', t, true); }
-  function clueTxt(n){ return '> ' + cur.r.c[n]; }
-  function ph(on){ inp.placeholder = on ? 'Tahminini yaz… (“ipucu” ya da “pes”)' : 'Sorunu kumlara yaz…'; rb && rb.classList.toggle('on', !!on); }
-  function save2(){ st.rd = cur ? {d: cur.d, i: cur.i, n: cur.n, daily: cur.daily, tries: cur.tries, sq: cur.sq || '', past: cur.past ? 1 : 0} : (st.rd && st.rd.done ? st.rd : null); if (cur) st.rd.done = 0; save(); }
-  function finish(win){
-    var r = cur.r, link = '[[tag:' + r.s + '|' + r.a + ']]';
-    var rec = st.rdone || {}; try { rec = JSON.parse(localStorage.getItem('ulv-katip-riddle') || '{}'); } catch(e){}
-    var sq = (cur.sq || '') + (win ? 'G' : 'X'), tries = (sq.match(/[RG]/g) || []).length, res = win ? Math.min(5, Math.max(1, tries)) : 6;
-    if (cur.daily && !cur.past){ var y = rec.last && dayIdx(rec.last) === dayIdx(cur.d) - 1; rec.streak = win ? (y ? (rec.streak || 0) + 1 : 1) : 0; rec.best = Math.max(rec.best || 0, rec.streak); rec.last = cur.d; rec.day = cur.d; rec.won = win ? 1 : 0;
-      rec.res = rec.res || {}; rec.res[cur.d] = {sq: sq, r: res}; var ks = Object.keys(rec.res).sort(); while (ks.length > 40) delete rec.res[ks.shift()]; try { localStorage.setItem('ulv-katip-riddle', JSON.stringify(rec)); } catch(e){} }
-    var wasDaily = cur.daily && !cur.past, dd = cur.d;
-    var s = win
-      ? ['Doğru bildin, ölümlü. Kumların gizlediği ad: **' + r.a + '**.', 'Gözün keskinmiş evlat; aradığın **' + r.a + '** idi.', 'Kumlar sana boyun eğdi bu kez: **' + r.a + '**.'][cur.tries % 3]
-      : 'Kumlar sırrını kendi söylesin öyleyse: aradığın **' + r.a + '** idi. Bir dahaki sefere, ölümlü.';
-    if (cur.daily && win && rec.streak > 1) s += ' ' + rec.streak + ' gündür sırlarımı çözüyorsun; nadir bir ölümlüsün.';
-    s += '\n' + link + (cur.daily ? '\nYarın kumlara yeni bir sır gömeceğim.' : '');
-    cur = null; st.rd = null; save(); ph(false); mk(s, true);
-    if (wasDaily){ Daily.react(win, res); Daily.result(dd, sq, res, true); } else Daily.react(win, res);
-  }
-  function start(mode, want){
-    load().then(function(){
-      if (!R.length) throw 0;
-      var d = today(), rec = {}; try { rec = JSON.parse(localStorage.getItem('ulv-katip-riddle') || '{}'); } catch(e){}
-      var past = false;
-      if (want && /^\d{4}-\d\d-\d\d$/.test(want) && want < d) { d = want; past = true; }
-      var done = rec.res && rec.res[d];
-      if (mode === 'daily' && done){ Daily.result(d, done.sq, done.r, false); return; }
-      if (mode === 'daily' && cur && cur.daily && cur.d === d){ mk('Kehanet hâlâ çözülmeyi bekliyor, ölümlü. Şu ana dek verdiğim izler:\n' + cur.r.c.slice(0, cur.n + 1).map(function(c){ return '> ' + c; }).join('\n'), true); return; }
-      var daily = mode === 'daily' || (mode !== 'extra' && !done && rec.day !== d), i = daily ? dailyIdx(d) : Math.floor(Math.random() * R.length);
-      if (!daily && i === ((dayIdx(d) % R.length) + R.length) % R.length) i = (i + 1) % R.length;
-      cur = {d: d, i: i, r: R[i], n: 0, daily: daily, tries: 0, sq: '', past: past}; save2(); ph(true);
-      mk((daily ? '**Günün Kehaneti** · ' + d.slice(8, 10) + '.' + d.slice(5, 7) + (past ? ' (geçmiş bir kehanet; serini etkilemez)' : '') + '\n' : '**Kumlardan bir sır daha** · bugünkü sırrı zaten gördün; işte bir başkası\n') +
-         'Kumlara bir ' + cur.r.k + ' adı gömdüm, ölümlü. İlk iz:\n' + clueTxt(0) + '\nAdı yaz. “ipucu” dersen bir iz daha veririm, “pes” dersen sırrı açarım.');
-    }).catch(function(){ bubble('m', 'Kumlar bugün sırlarını saklıyor; az sonra yeniden dene, ölümlü.', true); });
-  }
-  function guess(q){
-    if (!cur) return false;
-    var t = q.trim(), f = norm(t);
-    if (/\?\s*$/.test(t) && f.split(' ').length > 3) return false;          // a real question -> normal Kâtip answer, riddle stays open
-    mku(t);
-    if (/^(pes|pes ediyorum|vazgec|vazgectim|cevap|cevabi soyle|bilmiyorum)$/.test(f)) { finish(false); return true; }
-    if (/^(ipucu|iz|bir iz|ipucu ver|baska ipucu|yardim)$/.test(f)){
-      if (cur.n + 1 < cur.r.c.length){ cur.n++; cur.sq = (cur.sq || '') + 'Y'; save2(); mk('Bir iz daha:\n' + clueTxt(cur.n)); }
-      else mk('Verebileceğim bütün izleri verdim, ölümlü. Ya adı söyle ya da “pes” de.');
-      return true;
-    }
-    cur.tries++;
-    if (match(t, cur.r)) { finish(true); return true; }
-    cur.sq = (cur.sq || '') + 'R';
-    if (cur.n + 1 < cur.r.c.length){ cur.n++; save2(); mk(['Hayır. Kumlar başka bir ad fısıldıyor.', 'Yanıldın, evlat.', 'O değil, ölümlü.'][cur.tries % 3] + ' Bir iz daha:\n' + clueTxt(cur.n)); }
-    else if (cur.tries >= cur.r.c.length + 1) finish(false);
-    else { save2(); mk('O da değil. İzlerin hepsi önünde; son bir kez dene ya da “pes” de.'); }
-    return true;
-  }
-  function restore(){
-    var s0 = st.rd; if (!s0 || s0.done || s0.i == null) return;
-    load().then(function(){ var r = R[s0.i]; if (!r) { st.rd = null; save(); return; } cur = {d: s0.d, i: s0.i, r: r, n: s0.n || 0, daily: !!s0.daily, tries: s0.tries || 0, sq: s0.sq || '', past: !!s0.past}; ph(true); }).catch(function(){});
-  }
-  if (rb) rb.addEventListener('click', function(){ if (!busy) Quiz.menu(); });
-  restore();
-  return {active: function(){ return !!cur; }, cur: function(){ return cur; }, guess: guess, drop: function(){ cur = null; st.rd = null; ph(false); }, start: start, _match: match, _load: load};
+  return {load: load, R: function(){ return R; }, dailyIdx: dailyIdx, dayIdx: dayIdx, norm: norm, match: match};
 })();
 
-// ---------------------------------------------------------------- t211-t214: Günün Kehaneti stats/share, quiz (Yarışma), voice reactions, modes
-var KSTAT = API.replace(/\/chat$/, '/kstat'), SITE_URL = 'https://vortexz-dev.github.io/Ulunavir-Timeline/';
-function ls(k, v){ try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){ return null; } }
-function hbubble(html, cls){
-  var row = document.createElement('div'); row.className = 'kp-msg kp-m kp-in-anim' + (cls ? ' ' + cls : '');
-  row.innerHTML = '<img class="kp-av" src="' + AV + '" alt="" width="30" height="30"><div class="kp-b">' + html + '</div>';
-  log.appendChild(row); scroll(); return row.querySelector('.kp-b');
-}
-var VO = (function(){
-  var M = null, MP = null;
-  function load(){ if (!MP) MP = fetch('assets/katip/vo/vo.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){ M = d; return d; }).catch(function(){ return null; }); return MP; }
-  function on(){ if (ls('ulv-katip-qsnd') === '0') return false; try { var m = JSON.parse(ls('ulv-music') || 'null'); if (m && m.muted) return false; } catch(e){} return true; }
-  function bag(pool, n){ var b = {}; try { b = JSON.parse(ls('ulv-katip-vobag') || '{}') || {}; } catch(e){}
-    var a = (b[pool] || []).filter(function(i){ return i < n; }); if (!a.length){ for (var i = 0; i < n; i++) a.push(i); for (var j = a.length - 1; j > 0; j--){ var k = Math.floor(Math.random() * (j + 1)), t = a[j]; a[j] = a[k]; a[k] = t; } }
-    var x = a.shift(); b[pool] = a; ls('ulv-katip-vobag', JSON.stringify(b)); return x; }
-  function play(pool, special){
-    if (!on()) return; load().then(function(m){ if (!m) return; var f;
-      if (special && m.sp && m.sp[special]) f = m.sp[special];
-      else { var L = m[pool] || []; if (!L.length) return; f = L[bag(pool, L.length)]; }
-      Voice.clip('assets/katip/vo/' + f); }); }
-  return {play: play, on: on, toggle: function(){ ls('ulv-katip-qsnd', on() ? '0' : '1'); return on(); }, load: load};
-})();
-var Daily = (function(){
+// ---- anonymous global stats + optional Discord profile (Worker /kstat)
+var Stats = (function(){
   function bid(){ var b = ls('ulv-katip-bid'); if (!b || b.length < 12){ b = ''; for (var i = 0; i < 20; i++) b += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]; ls('ulv-katip-bid', b); } return b; }
   function tok(){ return ls('ulv-katip-tok') || ''; }
-  function hdr(){ var h = {'content-type': 'application/json'}, t = tok(); if (t) h.authorization = 'Bearer ' + t; return h; }
+  function req(d, res){
+    var h = {'content-type': 'application/json'}, t = tok(); if (t) h.authorization = 'Bearer ' + t;
+    var p = res ? fetch(KSTAT, {method: 'POST', headers: h, body: JSON.stringify({d: d, id: bid(), r: res})}) : fetch(KSTAT + '?d=' + d, {headers: t ? {authorization: 'Bearer ' + t} : {}});
+    return p.then(function(x){ if (!x.ok) throw 0; return x.json(); });
+  }
   function share(d, sq, r){
     var em = sq.replace(/R/g, '🟥').replace(/Y/g, '🟨').replace(/G/g, '🟩').replace(/X/g, '⬛'), n = (sq.match(/[RG]/g) || []).length;
-    return 'Horaghfus Bilmecesi ' + d.slice(8, 10) + '.' + d.slice(5, 7) + ' — ' + em + ' ' + (r === 6 ? 'çözülemedi' : n <= 1 && sq.indexOf('Y') < 0 ? 'ilk denemede' : n + '. denemede') + '\n' + SITE_URL + '#bilmece-' + d;
+    return 'Horaghfus Bilmecesi ' + ddmm(d) + ' — ' + em + ' ' + (r === 6 ? 'çözülemedi' : n <= 1 && sq.indexOf('Y') < 0 ? 'ilk denemede' : n + '. denemede') + '\n' + SITE_URL + '#bilmece-' + d;
   }
   function bars(s, mine){
-    if (!s || !s.n) return '<p class="kq-muted">Bugün kehaneti çözen ilk ölümlülerdensin.</p>';
+    if (!s || !s.n) return '<p class="kq-muted">Bugünkü ilk ölümlülerdensin; çubuklar birazdan dolacak.</p>';
     var lab = ['1.', '2.', '3.', '4.', '5+', '✕'], mx = Math.max.apply(null, s.a.concat([1])), win = s.n - s.a[5];
     return '<div class="kq-stats"><div class="kq-st-h"><b>' + s.n + '</b> oyuncu · <b>%' + Math.round(100 * win / s.n) + '</b> doğru</div>' + s.a.map(function(v, i){
-      return '<div class="kq-bar' + (mine === i + 1 ? ' me' : '') + '"><span>' + lab[i] + '</span><i style="width:' + Math.max(6, Math.round(100 * v / mx)) + '%">' + v + '</i></div>'; }).join('') + '</div>';
+      return '<div class="kq-bar' + (mine === i + 1 ? ' me' : '') + '"><span>' + lab[i] + '</span><i style="width:' + Math.max(8, Math.round(100 * v / mx)) + '%">' + v + '</i></div>'; }).join('') + '</div>';
   }
-  function lbHTML(L){ if (!L || (!L.st.length && !L.so.length)) return '';
-    function col(t, a, f){ return '<div><b>' + t + '</b>' + a.slice(0, 5).map(function(x, i){ return '<div class="kq-lb-r">' + (i + 1) + '. ' + (x.av ? '<img src="' + esc(x.av) + '" alt="" width="16" height="16">' : '') + esc(x.u || '?') + ' <em>' + x[f] + '</em></div>'; }).join('') + '</div>'; }
-    return '<div class="kq-lb">' + col('En uzun seri', L.st, 'st') + col('En çok çözen', L.so, 'so') + '</div>'; }
-  function result(d, sq, r, fresh){
-    var rec = {}; try { rec = JSON.parse(ls('ulv-katip-riddle') || '{}'); } catch(e){}
-    var txt = share(d, sq, r);
-    var b = hbubble('<div class="kq-card"><div class="kq-ttl">Günün Kehaneti · ' + d.slice(8, 10) + '.' + d.slice(5, 7) + '</div><div class="kq-sq">' + esc(txt.split('\n')[0].split(' — ')[1]) + '</div>' +
-      '<div class="kq-me">Serin: <b>' + (rec.streak || 0) + '</b> gün · en iyi: <b>' + (rec.best || rec.streak || 0) + '</b></div>' +
-      '<div class="kq-row"><button type="button" class="kq-btn kq-pri" data-act="share">Discord’da paylaş</button></div><div class="kq-sb"><p class="kq-muted">Kumlar diğer ölümlüleri sayıyor…</p></div>' +
-      '<div class="kq-next">Yeni kehanet her akşam 20:00’de (TSİ).</div></div>', 'kq-wide');
-    b.querySelector('[data-act=share]')._t = txt;
-    var sb = b.querySelector('.kq-sb');
-    var req = fresh && d === dayKey() ? fetch(KSTAT, {method: 'POST', headers: hdr(), body: JSON.stringify({d: d, id: bid(), r: r})}) : fetch(KSTAT + '?d=' + d, {headers: tok() ? {authorization: 'Bearer ' + tok()} : {}});
-    req.then(function(x){ return x.json(); }).then(function(j){
-      var h = bars(j.s, r);
-      if (j.me) h += '<div class="kq-me">Discord: <b>' + esc(j.me.u || '') + '</b> · seri ' + j.me.st + ' · toplam ' + j.me.solved + ' çözüm</div>';
-      else if (j.auth) h += '<div class="kq-row"><a class="kq-btn" href="' + API.replace(/\/chat$/, '/auth/discord/login') + '">Discord ile bağlan</a><span class="kq-muted"> serin ve sıralaman kaydedilsin</span></div>';
-      h += lbHTML(j.lb); sb.innerHTML = h; scroll();
-    }).catch(function(){ sb.innerHTML = '<p class="kq-muted">Genel istatistikler şu an okunamadı.</p>'; });
-  }
-  function react(win, res){ VO.play(win ? 'ok' : 'bad', !win ? 'kehanetx' : res === 1 ? 'kehanet1' : 'kehanetok'); }
-  return {result: result, react: react, share: share};
+  function lb(L){ if (!L || (!L.st.length && !L.so.length)) return '';
+    function col(t, a, f){ return '<div><b>' + t + '</b>' + a.slice(0, 5).map(function(x, i){ return '<div class="kq-lb-r"><span>' + (i + 1) + '.</span>' + (x.av ? '<img src="' + esc(x.av) + '" alt="" width="16" height="16">' : '') + '<span class="kq-lb-n">' + esc(x.u || '?') + '</span><em>' + x[f] + '</em></div>'; }).join('') + '</div>'; }
+    return '<div class="kq-lbt">Liderlik tablosu</div><div class="kq-lb">' + col('En uzun seri', L.st, 'st') + col('En çok çözen', L.so, 'so') + '</div>'; }
+  return {req: req, share: share, bars: bars, lb: lb, loginURL: API.replace(/\/chat$/, '/auth/discord/login')};
 })();
+
+function msToNext(){ return 864e5 - ((Date.now() + 7 * 3600e3) % 864e5); }
+function fmtCd(ms){ var s = Math.floor(ms / 1000), p = function(n){ return ('0' + n).slice(-2); }; return p(Math.floor(s / 3600)) + ':' + p(Math.floor(s % 3600 / 60)) + ':' + p(s % 60); }
+
+function RiddleView(kind){
+  var root = VIEWS[kind], sc = root.querySelector('.kp-scroll'), daily = kind === 'daily', KEY = 'ulv-katip-rd-' + kind;
+  var cur = null, fin = null, msg = '', J = null, shownD = '', shownT = '', lastFree = -1;
+  function rec(){ try { return JSON.parse(ls('ulv-katip-riddle') || '{}') || {}; } catch(e){ return {}; } }
+  function persist(){ if (cur && !cur.past) ls(KEY, JSON.stringify({d: cur.d, i: cur.i, n: cur.n, tries: cur.tries, sq: cur.sq})); else if (!cur) ls(KEY, ''); }
+  function begin(d, i, past){ cur = {d: d, i: i, r: RD.R()[i], n: 0, tries: 0, sq: '', past: !!past}; fin = null; msg = ''; persist(); }
+  function newFree(){ var R = RD.R(), i; do { i = Math.floor(Math.random() * R.length); } while (R.length > 1 && (i === lastFree || i === RD.dailyIdx(dayKey()))); lastFree = i; begin('', i, false); render(); }
+  function show(want){
+    loadPlaces();
+    RD.load().then(function(){
+      var R = RD.R(); if (!R.length) throw 0;
+      if (daily){
+        var d = dayKey(), past = false; if (want && /^\d{4}-\d\d-\d\d$/.test(want) && want < d){ d = want; past = true; }
+        var i = RD.dailyIdx(d), done = (rec().res || {})[d];
+        if (done && !past){ if (!fin || fin.d !== d){ J = null; } cur = null; fin = {win: /G$/.test(done.sq), sq: done.sq, res: done.r, d: d, r: R[i], past: false}; }
+        else if (cur && cur.d === d && cur.i === i && !past){ /* in progress */ }
+        else if (fin && fin.d === d && past && !want){ /* keep */ }
+        else { var sv = null; if (!past){ try { sv = JSON.parse(ls(KEY) || 'null'); } catch(e){} }
+          if (sv && sv.d === d && sv.i === i && R[i]){ cur = {d: d, i: i, r: R[i], n: sv.n || 0, tries: sv.tries || 0, sq: sv.sq || '', past: false}; fin = null; } else begin(d, i, past); J = null; }
+        shownD = d; shownT = dayKey(); render(); if (!J) loadStats();
+      } else {
+        if (!cur && !fin){ var sv2 = null; try { sv2 = JSON.parse(ls(KEY) || 'null'); } catch(e){} if (sv2 && R[sv2.i]){ cur = {d: '', i: sv2.i, r: R[sv2.i], n: sv2.n || 0, tries: sv2.tries || 0, sq: sv2.sq || '', past: false}; lastFree = sv2.i; } else { newFree(); return; } }
+        render();
+      }
+    }).catch(function(){ sc.innerHTML = '<p class="kp-empty">Kumlar bugün sırlarını saklıyor; az sonra yeniden dene, ölümlü.</p>'; });
+  }
+  function loadStats(res){
+    if (!daily) return; var d = (fin || cur || {}).d; if (!d) return;
+    Stats.req(d, res).then(function(j){ J = j; fill(); }).catch(function(){ J = {err: 1}; fill(); });
+  }
+  function streakNow(){ var re = rec(); if (!re.streak) return 0; if (re.last && RD.dayIdx(dayKey()) - RD.dayIdx(re.last) > 1) return 0; return re.streak; }
+  function profHTML(){
+    if (J && J.me) return '<div class="kp-pr">' + (J.me.av ? '<img src="' + esc(J.me.av) + '" alt="" width="26" height="26">' : '<i class="kp-pr-i">☉</i>') + '<div><b>' + esc(J.me.u || 'Discord') + '</b><span>Seri ' + J.me.st + ' · en iyi ' + J.me.best + ' · toplam ' + J.me.solved + ' çözüm</span></div></div>';
+    var re = rec(), h = '<div class="kp-pr"><i class="kp-pr-i">🔥</i><div><b>Serin: ' + streakNow() + ' gün</b><span>En iyi: ' + (re.best || 0) + ' gün · bu tarayıcıda saklanır</span></div>';
+    if (J && J.auth) h += '<a class="kq-btn kq-disc" href="' + Stats.loginURL + '">Discord ile bağlan</a>';
+    return h + '</div>';
+  }
+  function fill(){
+    var P = root.querySelector('.kp-prof'), S = root.querySelector('.kp-sbox'); if (P) P.innerHTML = profHTML();
+    if (S){ S.innerHTML = !J ? '<p class="kq-muted">Kumlar diğer ölümlüleri sayıyor…</p>' : J.err ? '<p class="kq-muted">Genel istatistikler şu an okunamadı.</p>' : Stats.bars(J.s, fin && fin.res) + Stats.lb(J.lb); }
+  }
+  function attBoxes(o){ var max = o.r.c.length + 1, reds = (o.sq.match(/R/g) || []).length, h = ''; for (var i = 0; i < max; i++) h += '<i class="' + (i < reds ? 'r' : '') + '"></i>'; return h; }
+  function render(shake){
+    var o = cur || fin; if (!o) return; var r = o.r, h = '';
+    h += '<div class="kp-rhead"><div><b>' + (daily ? 'Günün Kehaneti' : 'Serbest Bilmece') + '</b><span>' + (daily ? ddmm(o.d) + (o.past ? ' · geçmiş kehanet, serini etkilemez' : ' · herkes için aynı soru') : 'Sınırsız · serini etkilemez') + '</span></div>' +
+         (daily && !o.past ? '<div class="kp-cdw"><small>Yeni kehanet</small><i class="kp-cd">' + fmtCd(msToNext()) + '</i></div>' : '') + '</div>';
+    if (daily) h += '<div class="kp-prof">' + profHTML() + '</div>';
+    if (cur){
+      var left = r.c.length + 1 - cur.tries;
+      h += '<div class="kp-rcard' + (shake ? ' shake' : '') + '"><p class="kp-rq">Kumlara bir <b>' + esc(r.k) + '</b> adı gömdüm, ölümlü. Adını söyleyebilecek misin?</p><ol class="kp-clues">';
+      r.c.forEach(function(c, j){ h += j <= cur.n ? '<li class="open"><em>İz ' + (j + 1) + '</em><span>' + esc(c) + '</span></li>' : '<li class="lock"><em>İz ' + (j + 1) + '</em><span>Kumların altında saklı</span></li>'; });
+      h += '</ol><div class="kp-att"><div class="kp-att-b" aria-hidden="true">' + attBoxes(cur) + '</div><small>' + left + ' deneme hakkın kaldı</small></div>';
+      if (msg) h += '<p class="kp-fbk">' + esc(msg) + '</p>';
+      h += '<form class="kp-guess" autocomplete="off"><input type="text" class="kp-gin" placeholder="Adı yaz…" maxlength="80" aria-label="Tahminin"><button type="submit" class="kq-btn kq-pri">Tahmin et</button></form>' +
+           '<div class="kp-acts"><button type="button" class="kq-btn" data-a="hint"' + (cur.n + 1 >= r.c.length ? ' disabled' : '') + '>💡 İpucu al</button><button type="button" class="kq-btn kq-ghost" data-a="giveup">Pes et</button>' + (daily ? '' : '<button type="button" class="kq-btn" data-a="new">↻ Yeni bilmece</button>') + '</div></div>';
+    } else {
+      var win = fin.win;
+      h += '<div class="kp-rcard kp-fin ' + (win ? 'win' : 'lose') + '"><div class="kp-banner">' + (win ? '✦ Kumlar sana boyun eğdi' : '✕ Sır bu kez kumlarda kaldı') + '</div><div class="kp-ans">' + esc(r.a) + '</div>' +
+           '<p class="kp-rq">' + esc(r.k) + ' · ' + (win ? fin.res + '. denemede çözüldü' : 'çözülemedi') + '</p><ol class="kp-clues">';
+      r.c.forEach(function(c, j){ h += '<li class="open"><em>İz ' + (j + 1) + '</em><span>' + esc(c) + '</span></li>'; });
+      h += '</ol>' + srcLinks({k: kartOf(r.a), y: (placeOf(r.a) || {}).id, t: r.s});
+      if (daily){
+        h += '<div class="kp-sqs" aria-label="Sonuç">' + esc(fin.sq.replace(/R/g, '🟥').replace(/Y/g, '🟨').replace(/G/g, '🟩').replace(/X/g, '⬛')) + '</div>' +
+             '<div class="kq-row"><button type="button" class="kq-btn kq-pri" data-a="share">Sonucu paylaş</button></div><div class="kp-sbox"></div>' +
+             '<div class="kq-next">Yeni kehanet her akşam 20:00’de (TSİ) kumlara gömülür.</div>';
+      } else h += '<div class="kq-row"><button type="button" class="kq-btn kq-pri" data-a="new">↻ Yeni bilmece</button></div>';
+      h += '</div>';
+    }
+    sc.innerHTML = h; if (daily) fill(); sc.scrollTop = 0;
+    if (cur && matchMedia('(pointer:fine)').matches){ var gi = root.querySelector('.kp-gin'); if (gi) gi.focus(); }
+  }
+  function end(win){
+    var r = cur.r, sq = cur.sq + (win ? 'G' : 'X'), tries = (sq.match(/[RG]/g) || []).length, res = win ? Math.min(5, Math.max(1, tries)) : 6, d = cur.d, past = cur.past;
+    if (daily && !past){ var re = rec(), y = re.last && RD.dayIdx(re.last) === RD.dayIdx(d) - 1;
+      re.streak = win ? (y ? (re.streak || 0) + 1 : 1) : 0; re.best = Math.max(re.best || 0, re.streak); re.last = d; re.day = d; re.won = win ? 1 : 0;
+      re.res = re.res || {}; re.res[d] = {sq: sq, r: res}; var ks = Object.keys(re.res).sort(); while (ks.length > 40) delete re.res[ks.shift()]; ls('ulv-katip-riddle', JSON.stringify(re)); }
+    fin = {win: win, sq: sq, res: res, d: d, r: r, past: past}; cur = null; persist(); J = null; render();
+    if (daily){ VO.play(win ? 'ok' : 'bad', !win ? 'kehanetx' : res === 1 ? 'kehanet1' : 'kehanetok'); loadStats(past ? 0 : res); } else VO.play(win ? 'ok' : 'bad');
+  }
+  function hint(){ if (!cur || cur.n + 1 >= cur.r.c.length) return; cur.n++; cur.sq += 'Y'; msg = 'Bir iz daha kumların altından çıktı.'; persist(); render(); }
+  function guess(t){
+    t = (t || '').trim(); if (!cur || !t) return; var f = RD.norm(t);
+    if (/^(pes|pes ediyorum|vazgec|vazgectim|cevap|cevabi soyle|bilmiyorum)$/.test(f)) return end(false);
+    if (/^(ipucu|iz|bir iz|ipucu ver|baska ipucu|yardim)$/.test(f)) return hint();
+    cur.tries++;
+    if (RD.match(t, cur.r)) return end(true);
+    cur.sq += 'R';
+    if (cur.tries >= cur.r.c.length + 1) return end(false);
+    var more = cur.n + 1 < cur.r.c.length; if (more) cur.n++;
+    msg = pick(['Hayır. Kumlar başka bir ad fısıldıyor.', 'Yanıldın, evlat.', 'O değil, ölümlü.', 'Kumlar bu adı tanımıyor.']) + (more ? ' Bir iz daha açıldı.' : ' Bütün izler önünde; dikkatle düşün.');
+    persist(); render(true);
+  }
+  root.addEventListener('click', function(ev){ var a = ev.target.closest && ev.target.closest('[data-a]'); if (!a) return; var k = a.dataset.a;
+    if (k === 'hint') hint();
+    else if (k === 'giveup'){ if (!a.dataset.sure){ a.dataset.sure = '1'; a.textContent = 'Emin misin? Tekrar tıkla'; setTimeout(function(){ if (a.isConnected){ a.dataset.sure = ''; a.textContent = 'Pes et'; } }, 3200); } else end(false); }
+    else if (k === 'new') newFree();
+    else if (k === 'share' && fin) copyText(Stats.share(fin.d, fin.sq, fin.res), a); });
+  root.addEventListener('submit', function(ev){ ev.preventDefault(); var i = root.querySelector('.kp-gin'); if (cur && i){ var v = i.value; i.value = ''; guess(v); } });
+  return {show: show, shown: function(){ return shownT; }, active: function(){ return !!cur; }, cur: function(){ return cur; }, fin: function(){ return fin; }, guess: guess, _match: RD.match, _load: RD.load};
+}
+function J_reset(){}
+var DailyV = RiddleView('daily'), FreeV = RiddleView('riddle');
+setInterval(function(){
+  if (panel.hidden || panel.dataset.tab !== 'daily') return;
+  var c = VIEWS.daily.querySelector('.kp-cd'); if (c) c.textContent = fmtCd(msToNext());
+  var sd = DailyV.shown(); if (sd && sd !== dayKey()){ J_reset(); DailyV.show(); }
+}, 1000);
+
+// ---- Yarışma (topic quiz): hub -> question stage -> results, all inside its own view
 var Quiz = (function(){
-  var D = null, DP = null, ses = null;
-  var TOP = [['karisik', 'Karışık'], ['karakter', 'Karakterler'], ['yer', 'Yerler'], ['savas', 'Savaşlar']];
+  var root = VIEWS.quiz, sc = root.querySelector('.kp-scroll'), D = null, DP = null, ses = null;
+  var TOP = [['karisik', 'Karışık', '✦', 'Her konudan'], ['karakter', 'Karakterler', '☉', 'Kim kimdir'], ['yer', 'Yerler', '⚲', 'Nerede, neresi'], ['savas', 'Savaşlar', '⚔', 'Muharebe ve kuşatmalar']];
   function load(){ if (!DP) DP = fetch('assets/katip/quiz.json', {cache: 'no-cache'}).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(d){ D = d; return d; }); return DP; }
-  function shuf(a){ a = a.slice(); for (var i = a.length - 1; i > 0; i--){ var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
-  function menu(){
+  function best(){ try { return JSON.parse(ls('ulv-katip-qbest') || '{}') || {}; } catch(e){ return {}; } }
+  function hub(){
+    ses = null;
     load().then(function(d){
-      var cl = d.cilt.filter(function(c){ return c.q >= 6; });
-      var b = hbubble('<div class="kq-card"><div class="kq-ttl">Kumların sınavı</div><p>Ne ile sınanmak istersin, ölümlü?</p>' +
-        '<div class="kq-row"><button type="button" class="kq-btn kq-pri" data-act="daily">⏳ Günün Kehaneti</button><button type="button" class="kq-btn" data-act="extra">Serbest bilmece</button></div>' +
-        '<div class="kq-sub">Bilgi yarışması · 10 soru</div><div class="kq-row">' + TOP.map(function(t){ return '<button type="button" class="kq-btn kq-chip" data-act="quiz" data-cat="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
-        '<div class="kq-row"><select class="kq-sel" aria-label="Cilt / bölüm">' + cl.map(function(c){ return '<option value="cilt:' + c.id + '">' + esc(c.n) + ' (' + c.q + ')</option>'; }).join('') + '</select><button type="button" class="kq-btn kq-chip" data-act="quizc">Bu bölümden</button></div>' +
-        '<div class="kq-row"><button type="button" class="kq-btn kq-ghost" data-act="snd">' + (VO.on() ? '🔊 Pirdevis’in tepkileri açık' : '🔇 Tepkiler kapalı') + '</button></div><p class="kq-muted">' + d.n + ' soru kumlarda bekliyor.</p></div>', 'kq-wide');
-    }).catch(function(){ bubble('m', 'Sınav defterim şu an açılmıyor; az sonra yeniden dene, ölümlü.', true); });
+      var cl = d.cilt.filter(function(c){ return c.q >= 6; }), b = best();
+      var h = '<div class="kp-rhead"><div><b>Bilgi Yarışması</b><span>10 soru · ' + d.n + ' soru kumlarda bekliyor</span></div></div><p class="kq-lead">Kumların bilgisini sınamak ister misin, ölümlü? Bir konu seç.</p><div class="kq-topics">' +
+        TOP.map(function(t){ return '<button type="button" class="kq-topic" data-a="quiz" data-cat="' + t[0] + '"><i aria-hidden="true">' + t[2] + '</i><b>' + t[1] + '</b><small>' + t[3] + '</small><em>' + (b[t[0]] != null ? 'En iyi ' + b[t[0]] + '/10' : 'Henüz denenmedi') + '</em></button>'; }).join('') + '</div>' +
+        '<div class="kq-cilt"><label for="kqSel">Cilt / bölüm</label><div class="kq-row"><select id="kqSel" class="kq-sel">' + cl.map(function(c){ return '<option value="cilt:' + c.id + '">' + esc(c.n) + ' (' + c.q + ' soru)</option>'; }).join('') + '</select><button type="button" class="kq-btn kq-pri" data-a="quizc">Başla</button></div></div>' +
+        '<div class="kq-row"><button type="button" class="kq-btn kq-ghost" data-a="snd"></button></div>';
+      sc.innerHTML = h; sc.scrollTop = 0; syncSnd();
+    }).catch(function(){ sc.innerHTML = '<p class="kp-empty">Sınav defterim şu an açılmıyor; az sonra yeniden dene, ölümlü.</p>'; });
   }
   function start(cat){
     load().then(function(d){
@@ -593,67 +646,73 @@ var Quiz = (function(){
       if (!list.length) return;
       seen = seen.concat(list.map(function(q){ return q.id; })).slice(-300); ls('ulv-katip-qseen', JSON.stringify(seen));
       var lbl = cat.indexOf('cilt:') === 0 ? (d.cilt.filter(function(c){ return 'cilt:' + c.id === cat; })[0] || {}).n : (TOP.filter(function(t){ return t[0] === cat; })[0] || [0, ''])[1];
-      ses = {cat: cat, lbl: lbl, list: list, i: 0, sc: 0, run: 0}; Voice.stop(); show();
+      ses = {cat: cat, lbl: lbl, list: list, i: 0, sc: 0, run: 0, ord: [], done: false}; Voice.stop(); question();
     });
   }
-  function show(){
-    var q = ses.list[ses.i], h = '<div class="kq-card kq-q"><div class="kq-pg"><span>' + esc(ses.lbl || '') + '</span><span>Soru ' + (ses.i + 1) + '/' + ses.list.length + ' · Puan ' + ses.sc + '</span></div>';
-    if (q.im) h += '<img class="kq-img" src="' + esc(q.im) + '" alt="Kim bu?" loading="lazy">';
+  function question(){
+    var q = ses.list[ses.i], n = ses.list.length; ses.ord = []; ses.done = false;
+    var h = '<div class="kq-top"><button type="button" class="kq-back" data-a="hub">‹ Konular</button><span class="kq-lbl">' + esc(ses.lbl || '') + '</span><span class="kq-badge">Puan ' + ses.sc + '</span>' + (ses.run >= 2 ? '<span class="kq-badge fire">🔥 ' + ses.run + '</span>' : '') + '</div>' +
+      '<div class="kq-prog" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + ses.i + '"><i style="width:' + Math.round(100 * ses.i / n) + '%"></i></div><div class="kq-pn">Soru ' + (ses.i + 1) + ' / ' + n + '</div><div class="kp-rcard kq-q">';
+    if (q.im) h += '<img class="kq-img" src="' + esc(q.im) + '" alt="Bu kim?" loading="lazy">';
     h += '<div class="kq-txt">' + md(q.q) + '</div>';
-    if (q.ty === 'order'){ var it = shuf(q.c.map(function(t, i){ return [t, i]; }));
-      h += '<div class="kq-ord">' + it.map(function(x){ return '<button type="button" class="kq-opt" data-act="ord" data-i="' + x[1] + '"><em></em>' + esc(x[0]) + '</button>'; }).join('') + '</div><div class="kq-row"><button type="button" class="kq-btn kq-ghost" data-act="ordreset">Sıfırla</button></div><p class="kq-muted">Sırayla tıkla: önce en eskisi.</p>'; }
-    else { var ch = shuf(q.c.map(function(t, i){ return [t, i]; }));
-      h += '<div class="kq-opts">' + ch.map(function(x){ return '<button type="button" class="kq-opt" data-act="ans" data-i="' + x[1] + '">' + esc(x[0]) + '</button>'; }).join('') + '</div>'; }
-    var b = hbubble(h + '</div>', 'kq-wide'); b._q = q; b._ord = [];
+    if (q.ty === 'order'){ h += '<div class="kq-ord">' + shuf(q.c.map(function(t, i){ return [t, i]; })).map(function(x){ return '<button type="button" class="kq-opt" data-a="ord" data-i="' + x[1] + '"><em></em>' + esc(x[0]) + '</button>'; }).join('') + '</div><div class="kq-row kq-ordrow"><button type="button" class="kq-btn kq-ghost" data-a="ordreset">Sıfırla</button><span class="kq-muted">Sırayla tıkla: önce en eskisi.</span></div>'; }
+    else h += '<div class="kq-opts">' + shuf(q.c.map(function(t, i){ return [t, i]; })).map(function(x){ return '<button type="button" class="kq-opt" data-a="ans" data-i="' + x[1] + '">' + esc(x[0]) + '</button>'; }).join('') + '</div>';
+    sc.innerHTML = h + '<div class="kq-fbw"></div></div>'; sc.scrollTop = 0;
   }
-  function judge(b, ok, picked){
-    var q = b._q; b.querySelectorAll('.kq-opt').forEach(function(o){ o.disabled = true; var i = +o.dataset.i; if (q.ty !== 'order'){ if (i === 0) o.classList.add('ok'); else if (i === picked) o.classList.add('bad'); } });
-    if (q.ty === 'order') b.querySelectorAll('.kq-opt').forEach(function(o){ o.classList.add(ok ? 'ok' : 'bad'); });
-    var rb2 = b.querySelector('[data-act=ordreset]'); if (rb2) rb2.parentNode.remove();
+  function judge(ok, picked){
+    var q = ses.list[ses.i]; ses.done = true;
+    root.querySelectorAll('.kq-opt').forEach(function(o){ o.disabled = true; var i = +o.dataset.i; if (q.ty !== 'order'){ if (i === 0) o.classList.add('ok'); else if (i === picked) o.classList.add('bad'); } else o.classList.add(ok ? 'ok' : 'bad'); });
+    var rr = root.querySelector('.kq-ordrow'); if (rr) rr.remove();
     if (ok){ ses.sc++; ses.run++; } else ses.run = 0;
-    var links = []; if (q.k != null) links.push('[[kart:' + q.k + '|Kartı aç]]'); if (q.y) links.push('[[yer:' + q.y + '|Haritada göster]]'); if (q.t) links.push('[[tag:' + q.t + '|' + q.t + ']]');
-    var head = ok ? '**Doğru.**' : q.ty === 'order' ? '**Yanlış sıra.**' : '**Yanlış.** Doğru cevap: **' + q.c[0] + '**.';
-    var last = ses.i + 1 >= ses.list.length;
-    var f = hbubble('<div class="kq-fb ' + (ok ? 'ok' : 'bad') + '">' + md(head + '\n' + (q.ex || '')) + (links.length ? '<div class="kq-links">' + md(links.join(' ')) + '</div>' : '') +
-      '<div class="kq-row"><button type="button" class="kq-btn kq-pri" data-act="' + (last ? 'end' : 'next') + '">' + (last ? 'Sonucu gör' : 'Sonraki soru ›') + '</button></div></div>', 'kq-wide');
+    var last = ses.i + 1 >= ses.list.length, head = ok ? '**Doğru.**' : q.ty === 'order' ? '**Yanlış sıra.**' : '**Yanlış.** Doğru cevap: **' + q.c[0] + '**.';
+    var w = root.querySelector('.kq-fbw');
+    w.innerHTML = '<div class="kq-fb ' + (ok ? 'ok' : 'bad') + '">' + md(head + '\n' + (q.ex || '')) + srcLinks(q) + '<div class="kq-row"><button type="button" class="kq-btn kq-pri" data-a="' + (last ? 'end' : 'next') + '">' + (last ? 'Sonucu gör' : 'Sonraki soru ›') + '</button></div></div>';
+    root.querySelector('.kq-badge').textContent = 'Puan ' + ses.sc;
+    w.scrollIntoView({block: 'nearest', behavior: lite() ? 'auto' : 'smooth'});
     VO.play(ok ? 'ok' : 'bad', ok && ses.run === 7 ? 'seri7' : ok && ses.run === 5 ? 'seri5' : ok && ses.run === 3 ? 'seri3' : null);
   }
   function end(){
-    var n = ses.list.length, sc = ses.sc, msg = sc === n ? 'Kusursuz. Kumlar sana boyun eğdi.' : sc >= n * 0.7 ? 'Ölümlü bir zihin için şaşırtıcı derecede iyi.' : sc >= n * 0.4 ? 'Fena değil; ama çöl daha derin, evlat.' : 'Kumlar seni bu kez yuttu. Defterlerimi yeniden oku.';
-    var best = {}; try { best = JSON.parse(ls('ulv-katip-qbest') || '{}'); } catch(e){} var nb = sc > (best[ses.cat] || 0); if (nb){ best[ses.cat] = sc; ls('ulv-katip-qbest', JSON.stringify(best)); }
-    hbubble('<div class="kq-card"><div class="kq-ttl">Sınav bitti · ' + esc(ses.lbl || '') + '</div><div class="kq-score">' + sc + ' / ' + n + '</div><p>' + esc(msg) + (nb ? ' <b>Yeni rekor.</b>' : '') + '</p>' +
-      '<div class="kq-row"><button type="button" class="kq-btn kq-pri" data-act="again">Yeniden</button><button type="button" class="kq-btn" data-act="menu">Başka konu</button></div></div>', 'kq-wide');
-    VO.play('sp', sc === n ? 'kusursuz' : sc >= n * 0.7 ? 'iyi' : 'bitti');
+    var n = ses.list.length, s = ses.sc, msg = s === n ? 'Kusursuz. Kumlar sana boyun eğdi.' : s >= n * 0.7 ? 'Ölümlü bir zihin için şaşırtıcı derecede iyi.' : s >= n * 0.4 ? 'Fena değil; ama çöl daha derin, evlat.' : 'Kumlar seni bu kez yuttu. Defterlerimi yeniden oku.';
+    var b = best(), nb = s > (b[ses.cat] == null ? -1 : b[ses.cat]); if (nb){ b[ses.cat] = s; ls('ulv-katip-qbest', JSON.stringify(b)); }
+    sc.innerHTML = '<div class="kp-rhead"><div><b>Sınav bitti</b><span>' + esc(ses.lbl || '') + '</span></div></div><div class="kp-rcard kq-res"><div class="kq-score">' + s + '<small> / ' + n + '</small></div><p>' + esc(msg) + (nb ? ' <b class="kq-rec">Yeni rekor!</b>' : '') + '</p>' +
+      '<div class="kq-row kq-center"><button type="button" class="kq-btn kq-pri" data-a="again">↻ Yeniden</button><button type="button" class="kq-btn" data-a="hub">Başka konu</button></div></div>';
+    sc.scrollTop = 0; VO.play('sp', s === n ? 'kusursuz' : s >= n * 0.7 ? 'iyi' : 'bitti'); ses.over = true;
   }
-  log.addEventListener('click', function(ev){
-    var a = ev.target.closest && ev.target.closest('[data-act]'); if (!a || !log.contains(a)) return;
-    var b = a.closest('.kp-b'), act = a.dataset.act; ev.preventDefault();
-    if (act === 'daily') return Riddle.start('daily');
-    if (act === 'extra') return Riddle.start('extra');
+  root.addEventListener('click', function(ev){
+    var a = ev.target.closest && ev.target.closest('[data-a]'); if (!a) return; var act = a.dataset.a; ev.preventDefault();
     if (act === 'quiz') return start(a.dataset.cat);
-    if (act === 'quizc') return start(b.querySelector('.kq-sel').value);
-    if (act === 'menu') return menu();
+    if (act === 'quizc') return start(root.querySelector('.kq-sel').value);
+    if (act === 'hub') return hub();
     if (act === 'again') return start(ses.cat);
-    if (act === 'snd'){ var o = VO.toggle(); a.textContent = o ? '🔊 Pirdevis’in tepkileri açık' : '🔇 Tepkiler kapalı'; return; }
-    if (act === 'share'){ var t = a._t || ''; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function(){ a.textContent = 'Kopyalandı ✓'; }, function(){ window.prompt('Kopyala:', t); }); return; }
-    if (!ses) return;
-    if (act === 'ans' && b._q && !b._done){ b._done = 1; judge(b, +a.dataset.i === 0, +a.dataset.i); return; }
-    if (act === 'ord' && !b._done && !a.classList.contains('on')){ b._ord.push(+a.dataset.i); a.classList.add('on'); a.querySelector('em').textContent = b._ord.length;
-      if (b._ord.length === b._q.c.length){ b._done = 1; judge(b, b._ord.every(function(x, i){ return x === i; })); } return; }
-    if (act === 'ordreset' && !b._done){ b._ord = []; b.querySelectorAll('.kq-opt').forEach(function(o){ o.classList.remove('on'); o.querySelector('em').textContent = ''; }); return; }
-    if (act === 'next' && !a.disabled){ a.disabled = true; ses.i++; show(); return; }
-    if (act === 'end' && !a.disabled){ a.disabled = true; end(); }
+    if (act === 'snd'){ VO.toggle(); return; }
+    if (!ses || ses.over) return;
+    if (act === 'ans' && !ses.done) return judge(+a.dataset.i === 0, +a.dataset.i);
+    if (act === 'ord' && !ses.done && !a.classList.contains('on')){ ses.ord.push(+a.dataset.i); a.classList.add('on'); a.querySelector('em').textContent = ses.ord.length;
+      if (ses.ord.length === ses.list[ses.i].c.length) judge(ses.ord.every(function(x, i){ return x === i; })); return; }
+    if (act === 'ordreset' && !ses.done){ ses.ord = []; root.querySelectorAll('.kq-opt').forEach(function(o){ o.classList.remove('on'); o.querySelector('em').textContent = ''; }); return; }
+    if (act === 'next'){ ses.i++; question(); return; }
+    if (act === 'end') end();
   });
-  return {menu: menu, start: start, _load: load};
+  return {show: function(){ if (!ses || ses.over) hub(); }, start: start, _load: load};
 })();
-// modes + expand
-var tabs = panel.querySelector('.kp-tabs'), maxB = panel.querySelector('.kp-max');
-function setMode(m){ tabs.querySelectorAll('button').forEach(function(b){ b.classList.toggle('on', b.dataset.mode === m); }); }
-tabs.addEventListener('click', function(ev){ var b = ev.target.closest('button'); if (!b || busy) return; var m = b.dataset.mode; setMode(m);
-  if (m === 'chat'){ inp.focus(); } else if (m === 'daily') Riddle.start('daily'); else if (m === 'riddle') Riddle.start('extra'); else Quiz.menu(); });
-function setBig(on){ panel.classList.toggle('kp-big', on); document.body.classList.toggle('kp-bigopen', on); maxB.setAttribute('aria-pressed', on ? 'true' : 'false'); maxB.title = on ? 'Küçült (pencere)' : 'Büyüt'; ls('ulv-katip-big', on ? '1' : '0'); setTimeout(scroll, 60); }
+
+// ---- tabs, header buttons, expand
+var tabs = panel.querySelector('.kp-tabs'), maxB = panel.querySelector('.kp-max'), TABS = ['chat', 'daily', 'riddle', 'quiz'];
+function setTab(m, want){
+  if (TABS.indexOf(m) < 0) m = 'chat';
+  panel.dataset.tab = m; Voice.stop();
+  tabs.querySelectorAll('button').forEach(function(b){ var on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; });
+  TABS.forEach(function(v){ VIEWS[v].hidden = v !== m; });
+  if (m === 'daily') DailyV.show(want); else if (m === 'riddle') FreeV.show(); else if (m === 'quiz') Quiz.show();
+  else { scroll(); if (matchMedia('(pointer:fine)').matches) inp.focus(); }
+  syncSnd();
+}
+tabs.addEventListener('click', function(ev){ var b = ev.target.closest('button'); if (b) setTab(b.dataset.mode); });
+tabs.addEventListener('keydown', function(ev){ var i = TABS.indexOf(panel.dataset.tab); if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft'){ ev.preventDefault(); setTab(TABS[(i + (ev.key === 'ArrowRight' ? 1 : 3)) % 4]); tabs.querySelector('.on').focus(); } });
+function setBig(on){ panel.classList.toggle('kp-big', on); document.body.classList.toggle('kp-bigopen', on); maxB.setAttribute('aria-pressed', on ? 'true' : 'false'); maxB.title = on ? 'Küçült' : 'Büyüt'; maxB.setAttribute('aria-label', on ? 'Pencereyi küçült' : 'Pencereyi büyüt'); ls('ulv-katip-big', on ? '1' : '0'); setTimeout(scroll, 60); }
 maxB.addEventListener('click', function(){ setBig(!panel.classList.contains('kp-big')); });
 if (ls('ulv-katip-big') === '1') setBig(true);
+setTab('chat');
 
 // ---------------------------------------------------------------- open / close
 var rendered = false, closeT = 0;
@@ -666,7 +725,7 @@ function setOpen(o){
     panel.hidden = false; void panel.offsetWidth; panel.classList.add('on');
     loadKB().catch(function(){});
     try { if (!sessionStorage.getItem('ulv-katip-hi')){ sessionStorage.setItem('ulv-katip-hi', '1'); VO.play('sp', 'hosgeldin'); } } catch(e){}
-    setTimeout(function(){ scroll(); if (matchMedia('(pointer:fine)').matches) inp.focus(); }, 60);
+    setTimeout(function(){ if (panel.dataset.tab === 'chat'){ scroll(); if (matchMedia('(pointer:fine)').matches) inp.focus(); } }, 60);
   } else {
     Voice.stop();
     panel.classList.remove('on');
@@ -678,9 +737,9 @@ btn.addEventListener('pointerenter', function(){ loadKB().catch(function(){}); }
 panel.querySelector('.kp-min').addEventListener('click', function(){ setOpen(false); btn.focus(); });
 panel.querySelector('.kp-new').addEventListener('click', function(){
   if (busy) return;
-  st.msgs = []; Riddle.drop(); save(); render(); Voice.stop(); inp.focus();
+  st.msgs = []; save(); render(); Voice.stop(); inp.focus();
 });
-form.addEventListener('submit', function(ev){ ev.preventDefault(); var q = inp.value; if (!q.trim() || busy) return; inp.value = ''; grow(); if (Riddle.active() && Riddle.guess(q)) return; ask(q); });
+form.addEventListener('submit', function(ev){ ev.preventDefault(); var q = inp.value; if (!q.trim() || busy) return; inp.value = ''; grow(); ask(q); });
 inp.addEventListener('keydown', function(ev){
   if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing){ ev.preventDefault(); form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', {cancelable:true})); }
 });
@@ -688,7 +747,7 @@ function grow(){ inp.style.height = 'auto'; inp.style.height = Math.min(inp.scro
 inp.addEventListener('input', grow);
 panel.addEventListener('keydown', function(ev){ if (ev.key === 'Escape'){ ev.stopPropagation(); setOpen(false); btn.focus(); } });
 document.addEventListener('keydown', function(ev){ if (ev.key === 'Escape' && !panel.hidden && panel.contains(document.activeElement) === false && document.activeElement === btn){ setOpen(false); } });
-log.addEventListener('click', function(ev){
+panel.addEventListener('click', function(ev){
   var a = ev.target.closest && ev.target.closest('.kp-link'); if (!a || !window.__ulvNav) return;
   ev.preventDefault();
   if (a.dataset.kart){ var small = innerWidth <= 860; if (small) setOpen(false); window.__ulvNav.card(+a.dataset.kart, {keepKatip: !small}); }
@@ -720,14 +779,14 @@ function deep(){
   if ((m = /^#e(\d+(?:\.\d+)?)$/.exec(h))){ var o = parseFloat(m[1]);
     (function go(){ var N = window.__ulvNav; if (N && N.hasCard(o) && document.querySelector('.ev[data-o="' + o + '"]')) N.card(o, {keepKatip: true}); else if (++n < 40) setTimeout(go, 150); })(); }
   else if ((m = /^#bilmece(?:-(\d{4}-\d\d-\d\d))?$/.exec(h)) || /[?&]bilmece=/.test(location.search)){ var dd = m ? m[1] : (/[?&]bilmece=(\d{4}-\d\d-\d\d)/.exec(location.search) || [])[1];
-    setOpen(true); setMode('daily'); Riddle.start('daily', dd); }
+    setOpen(true); setTab('daily', dd); }
   else if ((m = /^#katip-auth=(.+)$/.exec(h))){ if (/^\d+\.\d+\.[\w-]+$/.test(m[1])) ls('ulv-katip-tok', m[1]); history.replaceState(null, '', location.pathname + location.search);
-    setOpen(true); bubble('m', /^\d/.test(m[1]) ? 'Discord hesabın kumlara yazıldı, ölümlü. Serin artık seninle birlikte yürüyecek.' : 'Discord bağlantısı kurulamadı; kumlar adını okuyamadı.', true); }
+    setOpen(true); setTab('daily'); toast(/^\d/.test(m[1]) ? 'Discord hesabın kumlara yazıldı. Serin artık seninle yürüyecek.' : 'Discord bağlantısı kurulamadı; kumlar adını okuyamadı.'); }
   else if ((m = /^#yer[-:]([\w-]+)$/.exec(h))){ loadPlaces();
     (function go(){ var p = placeOf(m[1]); if (p && window.__ulvNav && window.__ulvMap) window.__ulvNav.place(p); else if (++n < 40) setTimeout(go, 150); })(); }
 }
 if (document.readyState === 'complete') setTimeout(deep, 300); else addEventListener('load', function(){ setTimeout(deep, 300); });
 addEventListener('hashchange', deep);
 
-window.__katip = {quiz:Quiz, daily:Daily, vo:VO, open:function(){ setOpen(true); }, close:function(){ setOpen(false); }, ask:ask, riddle:Riddle, voice:Voice, retrieve:function(q, p){ return loadKB().then(function(){ return retrieve(q, p); }); }, _md:md};
+window.__katip = {quiz:Quiz, daily:DailyV, riddle:FreeV, vo:VO, tab:setTab, open:function(){ setOpen(true); }, close:function(){ setOpen(false); }, ask:ask, voice:Voice, retrieve:function(q, p){ return loadKB().then(function(){ return retrieve(q, p); }); }, _md:md};
 })();
