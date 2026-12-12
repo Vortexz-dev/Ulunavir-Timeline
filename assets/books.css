@@ -344,3 +344,6 @@ body.fx-lite .lib-flash.go{animation-duration:.8s}
 .lib-lb img{max-width:94vw;max-height:84vh;object-fit:contain;border:1px solid rgba(226,180,90,.45);box-shadow:0 1.5em 4em rgba(0,0,0,.8);border-radius:4px;cursor:default}
 .lib-lb-cap{margin:0;max-width:80vw;text-align:center;font:italic 18px Cormorant,Georgia,serif;color:#ecd6a6}
 .lib-lb-x{position:absolute;top:16px;right:18px;width:42px;height:42px;border-radius:50%;border:1px solid #e2b45a88;background:#0d0912cc;color:#f0cf86;font:400 28px/1 Cormorant,serif;cursor:pointer}
+
+/* t229: separate SFX volume slider */
+@media (max-width:520px){.lib-svol{display:none}}
