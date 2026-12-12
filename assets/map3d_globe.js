@@ -48,7 +48,7 @@ vec4 clP(vec3 p, float t){
   float n = fbm6(q * vec3(2.6, 5.0, 2.6) + w * 2.4), det = fbm6(q * 11. + w2 * 2.2 + w * 1.5), fine = n3(q * 34. + w2 * 3.);
   float v = n * .9 + clim * .5 + cyc * .62 + (det - .5) * .42 + (fine - .5) * .12;
   float low = smoothstep(.56, .84, v) * (.72 + .28 * smoothstep(.3, .7, det));
-  float ci = fbm6(vec3(q.x * 3.2, q.y * 22., q.z * 3.2) + w * 1.6 + vec3(11., t * .01, 0.)); float cir = smoothstep(.55, .8, ci + clim * .14 + cyc * .1) * .75;
+  float ci = fbm6(vec3(q.x * 3.2, q.y * 7., q.z * 3.2) + w * 1.6 + vec3(11., t * .01, 0.)); float cir = smoothstep(.55, .8, ci + clim * .14 + cyc * .1) * .75;
   float storm = smoothstep(.8, .98, v + cyc * .1) * smoothstep(-.1, .25, clim + cyc);
   return vec4(low, cir, storm, 1.);
 }
@@ -163,25 +163,34 @@ export async function createGlobe(ctx){
 
 
   // ---------- t218: kutup ışıkları (kuzey + güney kutup ovali), yalnızca gece tarafında; ince ışınlı perdeler, yeşil/turkuaz, üstte mor
-  const aurM = track(new THREE.ShaderMaterial({uniforms: {...U, camP: pm.uniforms.camP}, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
-    vertexShader: 'uniform vec3 sun; varying vec3 vO, vN, vW, vSO; void main(){ vO = normalize(position); vSO = sun * mat3(modelMatrix); vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: NOISE + `uniform vec3 sun, camP; uniform float time; varying vec3 vO, vN, vW, vSO;
-      void main(){ vec3 p = normalize(vO); float night = 1. - smoothstep(-.25, .02, dot(p, normalize(vSO)));
-        vec3 v = normalize(camP - vW); float edge = pow(1. - abs(dot(normalize(vN), v)), 1.5);      // limb brightening: curtains seen edge-on glow more
-        float acc = 0.; vec3 col = vec3(0.);
-        for (int k = 0; k < 2; k++){ float sg = k == 0 ? 1. : -1.; float lat = p.y * sg;
-          float lon = atan(p.z, p.x);
-          float oval = .875 + .035 * sin(lon * 2. + time * .05 + sg) + .02 * sin(lon * 5. - time * .03);
-          float d = lat - oval; float band = exp(-pow(d / .045, 2.)) * smoothstep(.7, .8, lat + .1);
-          float rays = .55 + .45 * n3(vec3(lon * 38., lat * 6., time * .35 + sg)) ; rays *= .7 + .3 * sin(lon * 90. + n3(vec3(lon * 9., time * .1, sg)) * 8.);
-          float shimmer = .75 + .25 * sin(time * 1.3 + lon * 7. + lat * 30.);
-          float hgt = clamp((lat - oval) / .06 + .5, 0., 1.);
-          vec3 c = mix(vec3(.15, 1., .45), vec3(.2, .85, .8), .5 + .5 * sin(lon * 3. + time * .2)); c = mix(c, vec3(.62, .25, .95), smoothstep(.55, 1., hgt) * .8);
-          float a = band * rays * shimmer; acc += a; col += c * a; }
-        float A = acc * night * (.55 + .9 * edge);
+  // t226: tall wavy vertical aurora curtains standing above the 65–75° auroral ovals (north + south)
+  const aurM = track(new THREE.ShaderMaterial({uniforms: {...U, camP: pm.uniforms.camP}, transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: 'attribute float aH; attribute float aLon; attribute float aSg; uniform float time; uniform vec3 sun; varying float vH, vLon, vSg; varying vec3 vO, vW, vSO; void main(){ vH = aH; vLon = aLon; vSg = aSg; vec3 p = position; float lat = asin(clamp(normalize(position).y * aSg, -1., 1.)); float wave = sin(aLon * 3. + time * .25 + aSg) * .012 + sin(aLon * 7. - time * .4) * .006; p = normalize(p) * length(p); vec3 n = normalize(p); float la2 = asin(clamp(n.y, -1., 1.)) + wave * aSg * (0.3 + aH); float lo2 = atan(n.z, -n.x); float cl = cos(la2); p = vec3(-cos(lo2) * cl, sin(la2), sin(lo2) * cl) * length(position); vO = normalize(p); vSO = sun * mat3(modelMatrix); vec4 w = modelMatrix * vec4(p, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: NOISE + `uniform vec3 sun, camP; uniform float time; varying float vH, vLon, vSg; varying vec3 vO, vW, vSO;
+      void main(){ vec3 p = normalize(vO); vec3 sO = sun; float night = 1. - smoothstep(-.3, .05, dot(p, normalize(vSO)));
+        float lon = vLon;
+        float rays = .5 + .5 * n3(vec3(lon * 42., vH * 1.5 - time * .15, vSg * 3.)); rays *= .65 + .35 * sin(lon * 110. + n3(vec3(lon * 11., time * .1, vSg)) * 7.);
+        float folds = .6 + .4 * sin(lon * 9. + sin(lon * 4. + time * .2) * 2. + time * .3);
+        float shimmer = .78 + .22 * sin(time * 1.4 + lon * 8. + vH * 5.);
+        float vert = smoothstep(0., .12, vH) * (1. - smoothstep(.45, 1., vH));
+        vec3 c = mix(vec3(.25, .9, .55), vec3(.12, 1., .45), smoothstep(0., .25, vH)); c = mix(c, vec3(.2, .85, .8), smoothstep(.3, .6, vH) * .6); c = mix(c, vec3(.6, .28, .95), smoothstep(.6, 1., vH));
+        float A = rays * folds * shimmer * vert * night;
         if (A < .003) discard;
-        gl_FragColor = vec4(col / max(acc, 1e-3) * A * .85, 1.); }`}));
-  const aur = new THREE.Mesh(track(new THREE.SphereGeometry(R * 1.035, 128, 64)), aurM); aur.renderOrder = 5; scene.add(aur);
+        gl_FragColor = vec4(c * A * 1.15, 1.); }`}));
+  const aur = new THREE.Group(); aur.renderOrder = 5;
+  const SEG = 220, ROWS = 10;
+  for (const sg of [1, -1]){
+    const pos = [], hs = [], lons = [], sgs = [], idx = [];
+    for (let j = 0; j <= ROWS; j++){ const h = j / ROWS;
+      for (let i = 0; i <= SEG; i++){ const lon = i / SEG * Math.PI * 2;
+        const latD = 69.5 + 2.2 * Math.sin(lon * 2. + sg) + 1.0 * Math.sin(lon * 5. - sg * 2.);
+        const lat = latD * Math.PI / 180 * sg; const rad = R * (1.006 + h * .085);
+        const cl = Math.cos(lat); pos.push(-Math.cos(lon) * cl * rad, Math.sin(lat) * rad, Math.sin(lon) * cl * rad); hs.push(h); lons.push(lon); sgs.push(sg); } }
+    for (let j = 0; j < ROWS; j++) for (let i = 0; i < SEG; i++){ const a = j * (SEG + 1) + i, b = a + SEG + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+    const g = track(new THREE.BufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aH', new THREE.Float32BufferAttribute(hs, 1)); g.setAttribute('aLon', new THREE.Float32BufferAttribute(lons, 1)); g.setAttribute('aSg', new THREE.Float32BufferAttribute(sgs, 1)); g.setIndex(idx);
+    const m = new THREE.Mesh(g, aurM); m.renderOrder = 5; m.frustumCulled = false; aur.add(m);
+  }
+  spin.add(aur);
 
   // ---------- gemi ışıkları (deniz yollarında hareket eden noktalar; gece belirgin)
   const L = J.lanes, NS = L.length * 2;
@@ -312,5 +321,9 @@ export async function createGlobe(ctx){
     cv.removeEventListener('wheel', onWheel); labelsEl.removeEventListener('click', onClick);
     labs.forEach((l) => l.e.remove()); disp.forEach((o) => o.dispose && o.dispose()); renderer.renderLists.dispose();
   };
+  // t226: compile globe shaders asynchronously (KHR_parallel_shader_compile) during load, so the first Space frame doesn't stall the main thread
+  try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); } catch (e) {}
+  // t226: compile globe shaders asynchronously (KHR_parallel_shader_compile) while the globe loads, so the first Space frame doesn't stall the main thread
+  try { if (renderer.compileAsync) await renderer.compileAsync(scene, camera); } catch (e) {}
   return G;
 }
