@@ -107,7 +107,7 @@ body.lib-open .xb,body.lib-open .map-btn,body.lib-open .kp-btn,body.lib-open .mp
 .bk-half{position:absolute;top:0;width:var(--pw);height:100%;z-index:2;pointer-events:auto;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .bk-L{left:0;border-radius:.35em 0 0 .35em}.bk-R{left:var(--pw);border-radius:0 .35em .35em 0}
 .bk.single .bk-L{display:none}.bk.single .bk-R{left:0}
-.bk-leaf{position:absolute;top:0;left:var(--pw);width:var(--pw);height:100%;z-index:4;transform-style:preserve-3d;display:none;pointer-events:auto}
+.bk-leaf{position:absolute;top:0;left:var(--pw);width:var(--pw);height:100%;z-index:4;transform-style:preserve-3d;display:none;pointer-events:auto;transform:translateZ(1px)}
 /* strip chain (books.js stripChain): nested strips, each rotates relative to its parent -> curved page */
 .sg{position:absolute;top:0;height:100%;transform-origin:0 50%;transform-style:preserve-3d;--d:0;--sh2:0}
 .sf{position:absolute;inset:0;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;opacity:var(--op,1)}
@@ -115,6 +115,10 @@ body.lib-open .xb,body.lib-open .map-btn,body.lib-open .kp-btn,body.lib-open .mp
 .si{position:absolute;top:0;width:var(--pw);height:var(--ph)}
 .si>.fc{position:absolute;inset:0}
 .ssh{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(255,236,200,var(--sh2)),rgba(255,236,200,var(--sh2))),rgba(28,14,3,var(--d))}
+.ssh::after{content:'';position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;opacity:var(--fl,.9);background-size:200% 100%;
+  background-image:radial-gradient(ellipse 62% 95% at var(--lx,-10%) var(--ly,28%),rgba(255,200,125,.8),rgba(255,170,90,.32) 45%,transparent 72%),linear-gradient(90deg,transparent 30%,rgba(0,0,0,.34) 100%),linear-gradient(180deg,rgba(0,0,0,.18),transparent 25%,transparent 80%,rgba(0,0,0,.25))}
+.sf-f .ssh::after{background-position:100% 0}.sf-b .ssh::after{background-position:0 0}
+.bk.single .ssh::after{background-size:100% 100%}
 .bk-leaf.hard .sf-f .cv{box-shadow:inset 0 0 0 1px rgba(255,255,255,.07),inset 0 0 2.4em rgba(0,0,0,.65)}
 .bk.single .bk-leaf{left:0}
 /* under-page shadow while a leaf is lifted */
@@ -213,8 +217,8 @@ body.lib-open .xb,body.lib-open .map-btn,body.lib-open .kp-btn,body.lib-open .mp
   background-color:#ecdcb9;
   background-image:radial-gradient(ellipse 70% 55% at 30% 20%,rgba(255,250,236,.55),transparent 70%),radial-gradient(ellipse 50% 40% at 85% 92%,rgba(140,92,38,.2),transparent 70%),radial-gradient(circle at 12% 88%,rgba(150,100,40,.12),transparent 22%),radial-gradient(circle at 78% 14%,rgba(150,96,36,.14),transparent 5%),radial-gradient(circle at 24% 63%,rgba(150,96,36,.1),transparent 4%),radial-gradient(circle at 91% 47%,rgba(150,96,36,.12),transparent 6%),
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .32 0 0 0 0 .16 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E")}
-.pg-l{border-radius:.35em 0 0 .35em;box-shadow:inset -2.4em 0 1.8em -1.2em rgba(60,34,8,.5),inset -.35em 0 .5em -.2em rgba(60,34,8,.35),inset .2em 0 .35em rgba(110,72,28,.32),inset 0 .15em .3em rgba(110,72,28,.18),inset 0 -.2em .4em rgba(110,72,28,.22)}
-.pg-r,.bk-meas{border-radius:0 .35em .35em 0;box-shadow:inset 2.4em 0 1.8em -1.2em rgba(60,34,8,.5),inset .35em 0 .5em -.2em rgba(60,34,8,.35),inset -.2em 0 .35em rgba(110,72,28,.32),inset 0 .15em .3em rgba(110,72,28,.18),inset 0 -.2em .4em rgba(110,72,28,.22)}
+.pg-l{border-radius:.35em 0 0 .35em;box-shadow:inset -3.2em 0 2.6em -1.6em rgba(60,34,8,.34),inset -.35em 0 .5em -.25em rgba(60,34,8,.22),inset .2em 0 .35em rgba(110,72,28,.32),inset 0 .15em .3em rgba(110,72,28,.18),inset 0 -.2em .4em rgba(110,72,28,.22)}
+.pg-r,.bk-meas{border-radius:0 .35em .35em 0;box-shadow:inset 3.2em 0 2.6em -1.6em rgba(60,34,8,.34),inset .35em 0 .5em -.25em rgba(60,34,8,.22),inset -.2em 0 .35em rgba(110,72,28,.32),inset 0 .15em .3em rgba(110,72,28,.18),inset 0 -.2em .4em rgba(110,72,28,.22)}
 .bk.single .pg{border-radius:.3em}
 .bk-meas{position:absolute;left:-9999px;top:0;width:var(--pw);height:var(--ph);visibility:hidden;pointer-events:none}
 .pg-backside{background-color:#e3d1ab}
@@ -332,3 +336,11 @@ body.lib-open .xb,body.lib-open .map-btn,body.lib-open .kp-btn,body.lib-open .mp
 }
 @media (prefers-reduced-motion:reduce){ .lb-book{animation:none;opacity:1;transform:none} .lib-flash.go,.lib-flash2.go{animation:none} }
 body.fx-lite .lib-flash.go{animation-duration:.8s}
+
+/* t222: illustration lightbox */
+.b-fig img{cursor:zoom-in}
+.lib-lb{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:28px;background:rgba(4,2,6,.9);backdrop-filter:blur(8px);opacity:0;transition:opacity .25s ease;cursor:zoom-out}
+.lib-lb.on{opacity:1}
+.lib-lb img{max-width:94vw;max-height:84vh;object-fit:contain;border:1px solid rgba(226,180,90,.45);box-shadow:0 1.5em 4em rgba(0,0,0,.8);border-radius:4px;cursor:default}
+.lib-lb-cap{margin:0;max-width:80vw;text-align:center;font:italic 18px Cormorant,Georgia,serif;color:#ecd6a6}
+.lib-lb-x{position:absolute;top:16px;right:18px;width:42px;height:42px;border-radius:50%;border:1px solid #e2b45a88;background:#0d0912cc;color:#f0cf86;font:400 28px/1 Cormorant,serif;cursor:pointer}

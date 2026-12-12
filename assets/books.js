@@ -487,6 +487,21 @@ var Mus = (function(){
   return {dbg:dbg, play:play, stop:stop, kick:kick, pref:pref, setPref:setPref, name:nowName, id:function(){ return curId; }};
 })();
 
+
+// t222: click an illustration inside a page -> fullscreen lightbox (never flips the page)
+var LB = null;
+function lbClose(){ if (LB){ LB.remove(); LB = null; } }
+function lbOpen(img){
+  lbClose();
+  var fig = img.closest('figure'), cap = fig && fig.querySelector('figcaption');
+  var d = document.createElement('div'); d.className = 'lib-lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Büyütülmüş resim');
+  d.innerHTML = '<button type="button" class="lib-lb-x" aria-label="Kapat (Esc)">×</button><img src="' + esc(img.currentSrc || img.src) + '" alt="">' + (cap && cap.textContent.trim() ? '<p class="lib-lb-cap">' + esc(cap.textContent.trim()) + '</p>' : '');
+  d.addEventListener('click', function(ev){ ev.stopPropagation(); if (!ev.target.closest('.lib-lb img') || ev.target.closest('.lib-lb-x')) lbClose(); });
+  d.addEventListener('pointerdown', function(ev){ ev.stopPropagation(); });
+  document.body.appendChild(d); LB = d;
+  requestAnimationFrame(function(){ d.classList.add('on'); });
+}
+
 // ------------------------------------------------------------------ the library overlay
 var ICON_LIB = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3.5 5.5c2.6-1 5.6-1 8.5 1 2.9-2 5.9-2 8.5-1V19c-2.6-1-5.6-1-8.5 1-2.9-2-5.9-2-8.5-1z"/><path d="M12 6.5V20"/><path d="M6 9.2c1.4-.3 2.9-.2 4 .4M6 12.2c1.4-.3 2.9-.2 4 .4M14 9.6c1.1-.6 2.6-.7 4-.4" stroke-linecap="round" stroke-opacity=".75"/></g></svg>';
 var ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -518,8 +533,7 @@ function build(){
   el.innerHTML =
     '<div class="lib-bg"></div><canvas class="lib-rain" aria-hidden="true"></canvas><div class="lib-glow" aria-hidden="true"></div><div class="lib-flash" aria-hidden="true"></div><div class="lib-vig" aria-hidden="true"></div><canvas class="lib-dust" aria-hidden="true"></canvas>' +
     '<header class="lib-top"><div class="lib-tt"><span>Ulunavir Arşivi</span><b>Kütüphane</b></div><p class="lib-hint">Bir kitap seç — kapağına dokun, sayfaları çevir.</p>' +
-    '<button type="button" class="lib-ib lib-orb rd-only" aria-pressed="false" title="Döndür: açıkken kitabı sürükleyerek her açıdan çevir (boş alanı sürüklemek ya da sağ tuş da çalışır)">' + ICON_ORB + '</button>' +
-    '<button type="button" class="lib-ib lib-rst rd-only" title="Okuma açısına dön">' + ICON_RST + '</button>' +
+        '<button type="button" class="lib-ib lib-rst rd-only" title="Okuma açısına dön">' + ICON_RST + '</button>' +
     '<span class="lib-mw"><button type="button" class="lib-ib lib-mus" aria-pressed="true" title="Kitap müziği">' + ICON_MUS + '</button>' +
     '<input type="range" class="lib-vol" min="0" max="100" step="1" aria-label="Müzik sesi" title="Müzik sesi"></span>' +
     '<button type="button" class="lib-ib lib-snd" aria-pressed="true" title="Kütüphane sesleri (yağmur, sayfa)">' + ICON_SND + '</button>' +
@@ -541,7 +555,7 @@ function build(){
   L = {el:el, shelf:el.querySelector('.lib-shelf'), bg:el.querySelector('.lib-bg'), rain:el.querySelector('.lib-rain'), glow:el.querySelector('.lib-glow'), flash:el.querySelector('.lib-flash'),
        bk:el.querySelector('.bk'), orb:el.querySelector('.bk-orb'), pgs:el.querySelector('.bk-pgs'), Lh:el.querySelector('.bk-L'), Rh:el.querySelector('.bk-R'), leaf:el.querySelector('.bk-leaf'),
        meas:el.querySelector('.bk-meas'), stage:el.querySelector('.rd-stage'), nav:el.querySelector('.rd-nav'), rng:el.querySelector('.rd-rng'), pg:el.querySelector('.rd-pg'), res:el.querySelector('.rd-res'),
-       snd:el.querySelector('.lib-snd'), mus:el.querySelector('.lib-mus'), vol:el.querySelector('.lib-vol'), obt:el.querySelector('.lib-orb'), rst:el.querySelector('.lib-rst'), hint:el.querySelector('.lib-hint'), hint0:el.querySelector('.lib-hint').textContent, tip:el.querySelector('.rd-tip'), dust:el.querySelector('.lib-dust'), flash2:el.querySelector('.lib-flash2')};
+       snd:el.querySelector('.lib-snd'), mus:el.querySelector('.lib-mus'), vol:el.querySelector('.lib-vol'), rst:el.querySelector('.lib-rst'), hint:el.querySelector('.lib-hint'), hint0:el.querySelector('.lib-hint').textContent, tip:el.querySelector('.rd-tip'), dust:el.querySelector('.lib-dust'), flash2:el.querySelector('.lib-flash2')};
   // shelf
   L.shelf.innerHTML = BOOKS.map(function(b){
     return '<button type="button" class="lb-book' + (b.enc ? ' lb-enc' : '') + '" data-b="' + b.id + '" role="listitem" aria-label="' + esc(b.title) + ' kitabını aç">' +
@@ -667,6 +681,7 @@ function open(bookId){
 }
 function close(quick){
   if (!isOpen()) return;
+  lbClose();
   closeBook(true);
   L.el.classList.remove('on'); document.body.classList.remove('lib-open'); libBtn.setAttribute('aria-expanded', 'false');
   sceneStop(); Sfx.rainOff(); Mus.stop(); orbReset(false);
@@ -812,7 +827,7 @@ function openBook(id, fromEl){
   if (rp && rp.p > 2 && rp.p < R.pages.length){ L.res.hidden = false; L.res.textContent = 'Kaldığın sayfa: ' + (rp.p + 1); L.res.dataset.p = rp.p; } else L.res.hidden = true;
   if (sndOn()) Sfx.thump(level() * 0.8);
   orbReset(false); Mus.play(b.id); L.hint.textContent = '♪  ' + Mus.name();
-  if (!store('ulv-lib-tip')){ store('ulv-lib-tip', 1); setTimeout(function(){ tip('Kitabı çevresine sürükleyerek döndürebilirsin  ·  sağ üstteki ⟲ okuma açısına döndürür'); }, 1700); }
+  if (!store('ulv-lib-tip')){ store('ulv-lib-tip', 1); setTimeout(function(){ tip('Kitabı çevresine sürükleyerek döndürebilirsin  ·  üstteki ⟲ okuma açısına döndürür'); }, 1700); }
   clearTimeout(bookOpenT);
   bookOpenT = setTimeout(function(){ bk.style.transition = 'none'; flipTo(1); }, fromEl && !lite() ? 820 : 120);
   setTimeout(function(){ L.el.querySelector('.rd-next').focus({preventScroll:true}); }, 50);
@@ -881,12 +896,10 @@ function setP(p){
     var sg = f.segs[i], phi = r0 + i * dl;
     phi = Math.max(-180, Math.min(0, phi));
     var rot = i ? dl : r0;
-    sg.g.style.transform = 'rotateY(' + rot.toFixed(2) + 'deg)' + (i ? '' : ' translateZ(' + (lift * 10).toFixed(1) + 'px)');
+    sg.g.style.transform = 'rotateY(' + rot.toFixed(2) + 'deg)';
     // light from the candle (left, front): faces turned edge-on / away darken, a soft sheen near 30–60°
     var c = Math.cos(phi * Math.PI / 180), dark = (1 - Math.abs(c)) * 0.55, sheen = Math.max(0, Math.sin(Math.abs(phi) * Math.PI / 90)) * 0.08 * lift;
     sg.g.style.setProperty('--d', dark.toFixed(3)); sg.g.style.setProperty('--sh2', sheen.toFixed(3));
-    var back = phi < -90;
-    if (sg.vis !== back){ sg.vis = back; sg.f.style.visibility = back ? 'hidden' : 'visible'; sg.b.style.visibility = back ? 'visible' : 'hidden'; }
   }
   geomUpdate(R.k, f.t, p);
   L.bk.style.setProperty('--fsh', lift.toFixed(3));
@@ -942,7 +955,6 @@ function orbReset(anim){
   var wrap = function(a){ a = a % 360; return a > 180 ? a - 360 : a < -180 ? a + 360 : a; };
   O.yaw = wrap(O.yaw); O.ty = 0; O.tp = 0; O.px = 0; O.py = 0;
   if (anim && !RM) orbKick(); else { O.yaw = 0; O.pit = 0; if (L){ L.orb.style.transform = ''; } }
-  if (L && !anim && O.mode){ O.mode = false; L.obt.setAttribute('aria-pressed', 'false'); L.el.classList.remove('orbit-mode'); }
 }
 var tipT = 0;
 function tip(t){ if (!L) return; L.tip.textContent = t; L.tip.classList.add('on'); clearTimeout(tipT); tipT = setTimeout(function(){ L.tip.classList.remove('on'); }, 4200); }
@@ -954,7 +966,7 @@ function wireOrbit(){
     var onPage = ev.target.closest && ev.target.closest('.bk-half,.bk-leaf');
     var right = ev.button === 2;
     if (ev.target.closest && ev.target.closest('button,a,input')) return;
-    if (!(right || O.mode || !onPage)) return;
+    if (!(right || !onPage)) return;
     if (ev.button > 2) return;
     O.drag = {x:ev.clientX, y:ev.clientY, yaw:O.ty, pit:O.tp, id:ev.pointerId, moved:false};
     try { st.setPointerCapture(ev.pointerId); } catch(e){}
@@ -981,8 +993,9 @@ function wireOrbit(){
 // ---- drag to turn
 var drag = null;
 function onDown(ev){
-  if (!R.b || ev.button > 0 || O.mode) return;
+  if (!R.b || ev.button > 0) return;
   if (ev.target.closest('button,a,input,[data-tag],[data-card],[data-anchor],[data-era],[data-book]')) return;
+  if (ev.target.closest('.b-fig img')) return;
   var half = ev.target.closest('.bk-L,.bk-R,.bk-leaf'); if (!half) return;
   if (R.flip) endFlip(true);
   var r = L.bk.getBoundingClientRect(), fwd;
@@ -1024,7 +1037,6 @@ function wire(){
   el.querySelector('.lib-x').addEventListener('click', function(){ close(); });
   L.mus.addEventListener('click', function(){ var on = !Mus.pref().on; Mus.setPref({on:on}); if (on && !sndOn()){ store('ulv-lib-snd', true); } syncSnd(); if (on && R.b) Mus.play(R.b.id); Mus.kick(); });
   L.vol.addEventListener('input', function(){ Mus.setPref({vol:+L.vol.value, on:+L.vol.value > 0 ? true : Mus.pref().on}); L.mus.classList.toggle('off', !Mus.pref().on); Mus.kick(); });
-  L.obt.addEventListener('click', function(){ O.mode = !O.mode; L.obt.setAttribute('aria-pressed', O.mode ? 'true' : 'false'); L.el.classList.toggle('orbit-mode', O.mode); if (O.mode) tip('Kitabı sürükleyerek döndür — her açıdan bak'); });
   L.rst.addEventListener('click', function(){ orbReset(true); });
   wireOrbit();
   L.snd.addEventListener('click', function(){ var on = !sndOn(); store('ulv-lib-snd', on); syncSnd(); if (on) Sfx.paper(level() * 0.7); if (R.b){ on ? Mus.play(R.b.id) : Mus.kick(); } });
@@ -1042,6 +1054,7 @@ function wire(){
   L.bk.addEventListener('pointercancel', onUp);
   L.bk.addEventListener('click', function(ev){
     var t;
+    if ((t = ev.target.closest('.b-fig img'))){ lbOpen(t); return; }
     if ((t = ev.target.closest('[data-tag]'))){ var k = t.dataset.tag; try { U().TagCard.open((INFO[k] || {}).t || 'c', k, t); } catch(e){} return; }
     if ((t = ev.target.closest('[data-card]'))){ var o = +t.dataset.card; close(true); setTimeout(function(){ var N = NAV(); if (N) N.card(o); }, 30); return; }
     if ((t = ev.target.closest('[data-era]'))){ var id = t.dataset.era; close(true); setTimeout(function(){ var N = NAV(); if (N) N.era(id); }, 30); return; }
@@ -1073,6 +1086,7 @@ addEventListener('keydown', function(ev){
   if (!isOpen()) return;
   try { if (U().TagCard && U().TagCard.isOpen()) return; } catch(e){}
   var t = ev.target, typing = t && (t.tagName === 'INPUT' && t.type !== 'range' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+  if (ev.key === 'Escape' && LB){ ev.preventDefault(); ev.stopPropagation(); lbClose(); return; }
   if (ev.key === 'Escape'){ ev.preventDefault(); ev.stopPropagation(); if (R.b) closeBook(); else close(); return; }
   if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'k' || ev.key === 'K')){ ev.stopPropagation(); ev.preventDefault(); return; }
   if (ev.key === '/' && !typing){ ev.stopPropagation(); ev.preventDefault(); return; }
