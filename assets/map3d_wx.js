@@ -517,44 +517,70 @@ function buildDeckStack(){
   }
 }
 function buildVortex(){
-  // t227: the old loved swirling spiral cloud deck, now a stack of 5 horizontal altitude slices with real 3D thickness (no billboards)
-  const VL = 5, bases = [], slices = [];
-  for (let s = 0; s < VL; s++){
-  const h = s / (VL - 1);                                   // 0 = dark underside, 1 = sunlit top
-  const cg = new THREE.PlaneGeometry(2, 2, 1, 1); cg.rotateX(-Math.PI / 2);
-  const sc = (1.0 - h * .10).toFixed(3), ph = (s * .37).toFixed(2), yy = (5.6 + s * 1.25).toFixed(2), hs = h.toFixed(2), ka = (s === 0 || s === VL - 1 ? .62 : .5).toFixed(2);
-  const cm = new THREE.ShaderMaterial({transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: {time: X.U.time, sunCol: X.U.sunCol, skyCol: X.U.skyCol, fogCol: X.U.fogCol, fogK: X.U.fogK, nightK: X.U.nightK, camPos: X.U.camPos, fl: {value: 0}, R: {value: VTX.R}},
-    vertexShader: `uniform float R; varying vec3 vP; varying vec2 vQ; void main(){ vQ = position.xz; vec3 w = vec3(${VTX.x.toFixed(1)}, 0.0, ${VTX.z.toFixed(1)}) + position * R * 1.25 * ${sc}; w.y = ${yy} + (1.0 - length(position.xz)) * 1.6 * (1.0 - ${hs} * .5); vP = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
-    fragmentShader: `uniform float time, nightK, fogK, fl, R; uniform vec3 sunCol, skyCol, fogCol, camPos; varying vec3 vP; varying vec2 vQ; ${NOISE} ${FOG}
-      void main(){ vec2 q = vQ * 1.25; float r = length(q); if (r > 1.22) discard; float an = atan(q.y, q.x);
-        float sw = an + 2.6 * log(r + .06) - time * .11 + ${ph} * .35;          // logarithmic spiral, rotating; each slice slightly phase-shifted
-        float arms = .5 + .5 * sin(sw * 3.0 + fbm(q * 2.2 + time * .01 + ${ph}) * 3.0);
-        float n = fbm(vec2(cos(sw), sin(sw)) * 2.2 + r * 3.0 + time * .015 + ${ph}) * .7 + fbm(q * 5.0 - time * .02) * .3;
-        float dens = smoothstep(.18, .72, arms * .55 + n * .65) * (1.0 - smoothstep(.78, 1.2, r + (n - .5) * .3));
-        float eye = smoothstep(.05, .2, r);                               // dark eye
-        float wall = exp(-pow((r - .27) / .1, 2.0));                      // eyewall
-        dens = clamp(dens * (.55 + .45 * eye) + wall * .8, 0.0, 1.0);
-        dens *= 1.0 - ${hs} * .25 * smoothstep(.5, 1.2, r);                 // upper slices a touch more ragged at the rim
-        if (dens < .01) discard;
-        float shade = .55 + .45 * n;
-        vec3 dark = mix(vec3(.014, .014, .02), vec3(.06, .06, .075), shade) * (skyCol * .9 + sunCol * .25 + .25);
-        dark *= 1.0 - nightK * .45;
-        dark = mix(dark, vec3(.02, .02, .03), wall * .55 + (1.0 - eye) * .5);
-        // height gradient: shadowed soft underside -> cool lit top ridges
-        dark = mix(dark * .8, dark * 1.25 + vec3(.05, .055, .075) * (skyCol + .3) * smoothstep(.35, .8, n), ${hs});
-        // moonlight / ambient floor so the swirl detail stays readable at dusk and night (never a flat black blot)
-        float amb = nightK * .6 + (1.0 - smoothstep(.0, .3, max(sunCol.r, sunCol.g))) * .25;
-        dark = max(dark, vec3(.045, .05, .068) * (.7 + .6 * n) * amb + vec3(.012, .013, .018));
-        dark += vec3(.62, .66, .95) * fl * dens * (.4 + .6 * n) * (.8 + .4 * ${hs});   // Elf-bay blue-violet lightning from within
+  // t223: genuinely 3D volumetric vortex: hundreds of soft billowing cloud puffs in stacked tiers
+  // (churning base over the maelstrom, spiralling eyewall funnel, wide upper anvil canopy, soft outer bands)
+  const R = VTX.R, P = [], rr = (a, b) => a + Math.random() * (b - a);
+  const add = (tier, rad, y, size, hgt, spin) => P.push([Math.random() * 6.2832, rad, y, size, Math.random() * 10, tier, hgt, spin]);
+  // 1) base: dark churning cloud hugging the sea maelstrom + low mist ring
+  for (let i = 0; i < 70; i++){ const rad = R * rr(.10, .62); add(0, rad, rr(.25, 1.9), R * rr(.19, .30), .55, .30); }
+  for (let i = 0; i < 36; i++){ add(0, R * rr(.55, .8), rr(.1, .9), R * rr(.18, .28), .32, .22); }
+  // 2) eyewall funnel: dense stacked rings, radius widens with height, no gaps
+  for (let k = 0; k < 6; k++){ const y = 2.2 + k * 1.9, rad0 = R * (.2 + k * .045), n = 16 + k * 3;
+    for (let i = 0; i < n; i++){ add(1, rad0 * rr(.85, 1.15), y + rr(-.6, .6), R * rr(.20, .29), .85, .24 - k * .012); } }
+  // inner funnel wall fill
+  for (let i = 0; i < 40; i++){ const y = rr(2.5, 12); add(1, R * (.2 + y * .01) * rr(.6, 1.0), y, R * rr(.18, .26), .8, .26); }
+  // 3) upper anvil canopy: wide, towering, spreading
+  for (let k = 0; k < 3; k++){ const y = 13.2 + k * 1.7;
+    for (let i = 0; i < 64; i++){ const rad = R * Math.sqrt(Math.random()) * (1.15 + k * .12); add(2, rad, y + rr(-.7, .7) + (1 - rad / (R * 1.3)) * 1.2, R * rr(.24, .36), .5, .11 - k * .015); } }
+  // 4) outer swirling bands fading into the surrounding sky
+  for (let i = 0; i < 70; i++){ add(3, R * rr(1.2, 1.75), rr(11.5, 15.5), R * rr(.24, .38), .4, .07); }
+  const N = P.length, q = new THREE.PlaneGeometry(1, 1);
+  const g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
+  const A = new Float32Array(N * 4), B = new Float32Array(N * 4);
+  P.forEach((p, i) => { A.set(p.slice(0, 4), i * 4); B.set(p.slice(4), i * 4); });
+  g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.instanceCount = N;
+  const m = new THREE.ShaderMaterial({transparent: true, depthWrite: false,
+    uniforms: {time: X.U.time, sunCol: X.U.sunCol, skyCol: X.U.skyCol, fogCol: X.U.fogCol, fogK: X.U.fogK, nightK: X.U.nightK, camPos: X.U.camPos, fl: {value: 0}, R: {value: R}},
+    vertexShader: `attribute vec4 iA; attribute vec4 iB; uniform float time, R; varying vec2 vU; varying vec4 vA; varying vec4 vB; varying vec3 vP; varying float vRad;
+      void main(){ vU = uv; vA = iA; vB = iB; float tier = iB.y;
+        float ang = iA.x - time * iB.w;                                   // differential rotation: inner eyewall spins faster
+        float rad = iA.y * (1.0 + .03 * sin(time * .23 + iB.x));
+        float y = iA.z + sin(time * .35 + iB.x * 1.7) * .45 + sin(time * .6 + iA.x * 3.0) * .2;   // gentle vertical billowing
+        vec3 c = vec3(${VTX.x.toFixed(1)} + cos(ang) * rad, y, ${VTX.z.toFixed(1)} + sin(ang) * rad);
+        float sx = iA.w * (1.0 + .06 * sin(time * .4 + iB.x)), sy = sx * iB.z * 1.25;
+        // camera-facing billboard
+        vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        vec3 w = c + right * position.x * sx + up * position.y * sy; vP = w; vRad = rad / R;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+    fragmentShader: `uniform float time, nightK, fogK, fl, R; uniform vec3 sunCol, skyCol, fogCol, camPos; varying vec2 vU; varying vec4 vA; varying vec4 vB; varying vec3 vP; varying float vRad; ${NOISE} ${FOG}
+      void main(){ vec2 u = vU - .5; float r = length(u) * 2.0; if (r > 1.0) discard; float tier = vB.y;
+        // rotate the puff texture slowly so each billow churns
+        float ra = time * .05 + vB.x; vec2 ur = mat2(cos(ra), -sin(ra), sin(ra), cos(ra)) * u;
+        float n = fbm(ur * 3.2 + vB.x * 3.1 + vec2(time * .02, 0.0)) * .7 + fbm(ur * 8.0 - vA.x) * .3;
+        float d = smoothstep(1.0, .25, r + (n - .5) * .55) * smoothstep(.25, .6, n + .35);
+        if (d < .01) discard;
+        // volumetric shading: pseudo-normal from the puff dome, lit upper ridges, dark shadowed undersides
+        vec3 pn = normalize(vec3(u.x * 2.0, u.y * 2.0 + .35, sqrt(max(.05, 1.0 - min(1.0, r * r)))));
+        float up = clamp(pn.y * .5 + .5, 0.0, 1.0);
+        float tierK = tier < .5 ? 0.0 : tier < 1.5 ? .35 : tier < 2.5 ? .8 : 1.0;   // higher tiers catch more light
+        vec3 dark = mix(vec3(.018, .019, .026), vec3(.07, .075, .10), up * (.45 + .55 * tierK) + (n - .5) * .25);
+        vec3 ridge = vec3(.30, .33, .42) * (skyCol * .9 + sunCol * .35 + .2);          // cool indigo / silver lit ridges
+        vec3 c = dark * (skyCol * .8 + sunCol * .3 + .35) * 2.2;
+        c = mix(c, ridge, smoothstep(.55, .95, up) * (.25 + .45 * tierK) * smoothstep(.35, .75, n));
+        c *= 1.0 - (1.0 - up) * .35;                                                  // shadowed underside
+        c *= 1.0 - nightK * .5;
+        // internal volumetric lightning: deep electric blue-violet glow from within, stronger toward the core
+        float core = 1.0 - smoothstep(.1, 1.3, vRad); float inner = smoothstep(.0, .9, 1.0 - r) * (.5 + .5 * n);
+        c += vec3(.16, .20, .85) * fl * (.35 + .65 * core) * (.45 + .55 * inner) + vec3(.35, .45, 1.0) * fl * inner * core * .35;
+        float edge = tier > 2.5 ? 1.0 - smoothstep(1.25, 1.75, vRad) : 1.0;             // outer bands fade into the sky
+        float base = tier < .5 ? .92 : 1.0;
         float dist = length(vP - camPos);
-        gl_FragColor = vec4(mix(dark, fogCol, fogF(dist) * .22), dens * .93 * ${ka} * smoothstep(1.22, 1.0, r + .02)); }`});
-  const mesh = new THREE.Mesh(cg, cm); mesh.frustumCulled = false; mesh.renderOrder = 11 + s * .01; X.scene.add(mesh); slices.push(mesh); bases.push(cm.uniforms.fl);
-  }
-  VTX.cloud = slices[Math.floor(VL / 2)]; VTX.slices = slices; VTX.fls = bases;
+        float a = d * edge * base * mix(.62, .8, tierK * .5) * smoothstep(.5, 6.0, dist);
+        gl_FragColor = vec4(mix(c, fogCol, fogF(dist) * .3), a); }`});
+  VTX.cloud = new THREE.Mesh(g, m); VTX.cloud.frustumCulled = false; VTX.cloud.renderOrder = 11; X.scene.add(VTX.cloud);
   // sea maelstrom: dark spiral whirl on the water surface
   const sg = new THREE.PlaneGeometry(2, 2, 1, 1); sg.rotateX(-Math.PI / 2);
-  const sm = new THREE.ShaderMaterial({transparent: true, depthWrite: false, uniforms: {time: X.U.time, nightK: X.U.nightK, fogCol: X.U.fogCol, fogK: X.U.fogK, camPos: X.U.camPos, fl: VTX.cloud.material.uniforms.fl},
+  const sm = new THREE.ShaderMaterial({transparent: true, depthWrite: false, uniforms: {time: X.U.time, nightK: X.U.nightK, fogCol: X.U.fogCol, fogK: X.U.fogK, camPos: X.U.camPos, fl: m.uniforms.fl},
     vertexShader: `varying vec3 vP; varying vec2 vQ; void main(){ vQ = position.xz; vec3 w = vec3(${VTX.x.toFixed(1)}, .045, ${VTX.z.toFixed(1)}) + position * ${(VTX.R * 1.2).toFixed(1)}; vP = w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
     fragmentShader: `uniform float time, nightK, fogK, fl; uniform vec3 fogCol, camPos; varying vec3 vP; varying vec2 vQ; ${NOISE} ${FOG}
       void main(){ vec2 q = vQ; float r = length(q); if (r > 1.0) discard; float an = atan(q.y, q.x);
@@ -592,8 +618,8 @@ function tickVortex(dt){
   if (VTX.next <= 0){ VTX.t0 = T; VTX.next = rnd(4, 11); }
   const e = T - VTX.t0; VTX.flash = VTX.t0 < 0 || e > .6 ? 0 : e < .07 ? 1 : e < .14 ? .2 : e < .22 ? .75 : Math.max(0, .75 - (e - .22) * 2);
   if (VTX.t0 >= 0 && VTX.struck !== VTX.t0){ VTX.struck = VTX.t0; magicBolt(); }
-  for (const f of VTX.fls) f.value = VTX.flash;
-  const far = Math.hypot(VTX.x - V.x, VTX.z - V.z) > 2400; for (const o of VTX.slices) o.visible = !far; VTX.sea.visible = !far;
+  VTX.cloud.material.uniforms.fl.value = VTX.flash;
+  const far = Math.hypot(VTX.x - V.x, VTX.z - V.z) > 2400; VTX.cloud.visible = !far; VTX.sea.visible = !far;
 }
 
 // ------------------------------------------------------------ t218: sandstorm upgrade — layered blowing dust walls + swirling sand veils (a few large quads, cheap)
